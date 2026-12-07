@@ -1,7 +1,7 @@
 from datetime import date
 
 from django.core.cache import cache
-from django.test import TestCase
+from django.test import SimpleTestCase, TestCase
 
 from drivers.models import Driver
 from entries.models import DriverSeason, TeamSeason
@@ -84,6 +84,19 @@ class PreRaceCentreApiTests(RaceApiFixtureMixin, TestCase):
         self.assertEqual(alex["form"], [2, 1])
 
 
+class AbilityRatingTests(SimpleTestCase):
+    def test_a_crash_is_not_scored_as_losing_to_the_field(self):
+        from results.predictions import Outcome, _ability_ratings
+
+        def row(driver_id, position, status="FIN"):
+            return Outcome(driver_id, position, status, 3, 1, 1, False, 1, "", 1)
+
+        clean = _ability_ratings([row(1, 1), row(2, 2), row(3, 3)], 1)[0]
+        crashed = _ability_ratings([row(1, 3, "DNF"), row(2, 1), row(3, 2)], 1)[0]
+        self.assertEqual(crashed.get(1, 1500.0), 1500.0)
+        self.assertGreater(clean[1], 1500.0)
+
+
 class RacePredictionApiTests(RaceApiFixtureMixin, TestCase):
     def prediction_url(self):
         return f"/api/seasons/{self.season.id}/races/{self.upcoming.round}/prediction/"
@@ -93,8 +106,8 @@ class RacePredictionApiTests(RaceApiFixtureMixin, TestCase):
 
         self.assertEqual(response.status_code, 200)
         payload = response.json()
-        self.assertEqual(payload["model"]["version"], "cgr-predictor-v2")
-        self.assertEqual(payload["model"]["variance"], {"base": 0.4, "uncertainty": 0.16})
+        self.assertEqual(payload["model"]["version"], "cgr-predictor-v3")
+        self.assertEqual(payload["model"]["variance"], {"base": 0.35, "uncertainty": 0.14, "per_driver_spread": True})
         self.assertEqual(payload["model"]["stage"], "pre_weekend")
         self.assertFalse(payload["model"]["uses_grid"])
         self.assertTrue(payload["as_of"]["future_results_excluded"])
@@ -111,7 +124,7 @@ class RacePredictionApiTests(RaceApiFixtureMixin, TestCase):
             self.assertLessEqual(row["expected_finish"], payload["field_size"])
             self.assertEqual(
                 {factor["key"] for factor in row["factors"]},
-                {"ability", "form", "car", "track", "category"},
+                {"ability", "form", "track", "category"},
             )
 
         # Cached calls and fresh calculations are deterministic.

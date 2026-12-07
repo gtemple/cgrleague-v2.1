@@ -2,7 +2,7 @@ import { useMemo } from "react";
 import { useApiQuery } from "./useApiQuery";
 import type { DriverLite, TeamLite } from "./useSeasonLastRace";
 
-export type PredictionFactorKey = "ability" | "form" | "car" | "track" | "category";
+export type PredictionFactorKey = "ability" | "form" | "track" | "category";
 
 export type PredictionFactor = {
   key: PredictionFactorKey;

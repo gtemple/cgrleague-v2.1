@@ -2,7 +2,9 @@
 
 The model deliberately uses only results that happened before the target race.
 It is small-data friendly: career ability is learned from pairwise finishes,
-while sparse track, category and teammate evidence is shrunk toward neutral.
+while sparse track and category evidence is shrunk toward neutral. Each
+driver gets their own race-to-race variance, so boom-or-bust drivers keep
+the win chances their average finish hides.
 """
 
 from __future__ import annotations
@@ -19,19 +21,23 @@ from results.models import Race, RaceResult
 from results.api.views.utils import serialize_driver, serialize_team
 
 
-MODEL_VERSION = "cgr-predictor-v2"
+MODEL_VERSION = "cgr-predictor-v3"
+FAILURES = {"DNF", "DSQ"}
 SIMULATIONS = 5000
-# Selected by a rolling 105-race backtest (see backtest_predictions). The v1
-# values, 0.62/0.28, were over-dispersed and produced a 3.10-position MAE;
-# this pair improved both the combined calibration score and favourite hit rate.
-NOISE_BASE = 0.40
-NOISE_UNCERTAINTY = 0.16
+# v3 values, chosen on a rolling 104-race backtest. v2 (equal variance for
+# every driver, DNFs counted as last place, a teammate-based car factor)
+# expected 11.7 human wins against 36 real ones; v3 expects 35.9, and winner
+# log loss fell from 2.30 to 1.93. The car factor made every metric worse:
+# one AI teammate's pace says little about what a human gets out of the car.
+NOISE_BASE = 0.35
+NOISE_UNCERTAINTY = 0.14
+SPREAD_PRIOR = 5  # finished races before a driver's own spread counts as much as the league's
+SPREAD_POWER = 1.5
 
 WEIGHTS = {
-    "ability": 0.35,
-    "form": 0.25,
-    "car": 0.20,
-    "track": 0.15,
+    "ability": 0.45,
+    "form": 0.30,
+    "track": 0.20,
     "category": 0.05,
 }
 
@@ -48,6 +54,10 @@ class Outcome:
     track_id: int
     track_category: str
     team_season_id: int
+
+    @property
+    def finished(self) -> bool:
+        return self.position is not None and self.status not in FAILURES
 
     @property
     def performance(self) -> float:
@@ -117,7 +127,9 @@ def _ability_ratings(
             )
         active_season = season_id
 
-        classified = [row for row in field if row.position is not None]
+        # Crashes are priced by failure_probability alone; counting a DNF as
+        # losing to the whole field here as well would punish it twice.
+        classified = [row for row in field if row.finished]
         deltas: dict[int, float] = defaultdict(float)
         comparisons: dict[int, int] = defaultdict(int)
         for index, left in enumerate(classified):
@@ -152,6 +164,13 @@ def _ability_ratings(
 
 def _mean(values: list[float], default: float = 0.5) -> float:
     return sum(values) / len(values) if values else default
+
+
+def _sd(values: list[float]) -> float | None:
+    if len(values) < 2:
+        return None
+    mean = _mean(values)
+    return (sum((value - mean) ** 2 for value in values) / len(values)) ** 0.5
 
 
 def _shrunk(value: float, samples: int, prior: float, prior_strength: int) -> float:
@@ -205,11 +224,6 @@ def _factor_reason(key: str, value: float, evidence: int) -> str:
             "negative": "Recent results are below their usual level",
             "neutral": "Recent form is broadly neutral",
         },
-        "car": {
-            "positive": "Teammate results point to a competitive car",
-            "negative": "Teammate results suggest the car is off the pace",
-            "neutral": "Limited or balanced teammate evidence",
-        },
         "track": {
             "positive": "Has outperformed their baseline at this circuit",
             "negative": "This circuit has historically been a weak spot",
@@ -221,8 +235,8 @@ def _factor_reason(key: str, value: float, evidence: int) -> str:
             "neutral": "Circuit-type record is close to normal",
         },
     }
-    if evidence == 0 and key in {"form", "car", "track", "category"}:
-        return f"No {key.replace('car', 'teammate').replace('category', 'circuit-type')} sample yet"
+    if evidence == 0 and key in {"form", "track", "category"}:
+        return f"No {key.replace('category', 'circuit-type')} sample yet"
     return messages[key][direction]
 
 
@@ -239,26 +253,32 @@ def calculate_race_prediction(
     ratings, starts = _ability_ratings(outcomes, race.season_id)
 
     by_driver: dict[int, list[Outcome]] = defaultdict(list)
-    by_team_season: dict[int, list[Outcome]] = defaultdict(list)
     all_started = []
     all_failures = 0
     for outcome in outcomes:
         by_driver[outcome.driver_id].append(outcome)
-        by_team_season[outcome.team_season_id].append(outcome)
         all_started.append(outcome)
-        all_failures += int(outcome.status in {"DNF", "DSQ"})
+        all_failures += int(outcome.status in FAILURES)
     league_failure_rate = all_failures / len(all_started) if all_started else 0.03
+    driver_sds = [
+        sd for sd in (
+            _sd([row.performance for row in rows if row.finished]) for rows in by_driver.values()
+            if len(rows) >= SPREAD_PRIOR
+        ) if sd
+    ]
+    league_sd = _mean(driver_sds, 0.0) or None
 
     rows = []
     for seat in entrants:
         driver_id = seat.driver_id
         history = by_driver.get(driver_id, [])
-        overall_performance = _mean([row.performance for row in history])
+        finished = [row for row in history if row.finished]
+        overall_performance = _mean([row.performance for row in finished])
 
         ability = 1.0 / (1.0 + 10 ** ((1500.0 - ratings.get(driver_id, 1500.0)) / 400.0))
 
         season_form = [
-            row.performance for row in history
+            row.performance for row in finished
             if row.season_id == race.season_id
         ][-5:]
         form_weights = [0.09, 0.13, 0.18, 0.25, 0.35][-len(season_form):]
@@ -267,30 +287,12 @@ def calculate_race_prediction(
             if season_form else 0.5
         )
 
-        teammate_rows = [
-            row for row in by_team_season.get(seat.team_season_id, [])
-            if row.driver_id != driver_id and row.season_id == race.season_id
-        ]
-        # Teammate pace is measured against each teammate's own career
-        # baseline. That avoids declaring a car strong merely because its
-        # other driver is elite (or weak because that driver is a rookie).
-        teammate_residuals = [
-            row.performance - _mean([
-                history_row.performance
-                for history_row in by_driver.get(row.driver_id, [])
-                if history_row.season_id < race.season_id
-            ])
-            for row in teammate_rows
-        ]
-        car_delta = _shrunk(_mean(teammate_residuals, 0.0), len(teammate_residuals), 0.0, 5)
-        car = max(0.0, min(1.0, 0.5 + car_delta))
-
-        track_rows = [row for row in history if row.track_id == race.track_id]
+        track_rows = [row for row in finished if row.track_id == race.track_id]
         track_delta = _mean([row.performance for row in track_rows], overall_performance) - overall_performance
         track = 0.5 + track_delta * (len(track_rows) / (len(track_rows) + 4))
 
         category_rows = [
-            row for row in history
+            row for row in finished
             if race.track.category and row.track_category == race.track.category and row.track_id != race.track_id
         ]
         category_delta = _mean([row.performance for row in category_rows], overall_performance) - overall_performance
@@ -299,27 +301,32 @@ def calculate_race_prediction(
         features = {
             "ability": ability,
             "form": form,
-            "car": car,
             "track": max(0.0, min(1.0, track)),
             "category": max(0.0, min(1.0, category)),
         }
         evidence = {
             "ability": starts.get(driver_id, 0),
             "form": len(season_form),
-            "car": len(teammate_rows),
             "track": len(track_rows),
             "category": len(category_rows),
         }
         confidence_score = (
             WEIGHTS["ability"] * min(1.0, evidence["ability"] / 12)
             + WEIGHTS["form"] * min(1.0, evidence["form"] / 5)
-            + WEIGHTS["car"] * min(1.0, evidence["car"] / 5)
             + WEIGHTS["track"] * min(1.0, evidence["track"] / 4)
             + WEIGHTS["category"] * min(1.0, evidence["category"] / 8)
         )
         score = sum(features[key] * WEIGHTS[key] for key in WEIGHTS)
 
-        failures = sum(row.status in {"DNF", "DSQ"} for row in history)
+        # Boom-or-bust drivers (humans, mostly) win far more often than their
+        # average finish suggests, so each driver's simulated variance scales
+        # with how widely their own finishes spread, shrunk toward the league.
+        own_sd = _sd([row.performance for row in finished])
+        spread = 1.0
+        if league_sd and own_sd is not None:
+            spread = _shrunk(own_sd / league_sd, len(finished), 1.0, SPREAD_PRIOR) ** SPREAD_POWER
+
+        failures = sum(row.status in FAILURES for row in history)
         failure_probability = _shrunk(
             failures / len(history) if history else league_failure_rate,
             len(history),
@@ -334,7 +341,6 @@ def calculate_race_prediction(
                 "label": {
                     "ability": "Driver ability",
                     "form": "Recent form",
-                    "car": "Car strength",
                     "track": "Track affinity",
                     "category": "Circuit type",
                 }[key],
@@ -361,6 +367,7 @@ def calculate_race_prediction(
             "confidence_score": confidence_score,
             "confidence": "high" if confidence_score >= 0.72 else "medium" if confidence_score >= 0.42 else "low",
             "failure_probability": failure_probability,
+            "spread": spread,
             "factors": factors,
         })
 
@@ -376,7 +383,7 @@ def calculate_race_prediction(
             driver_id = row["driver"]["id"]
             # More evidence narrows the performance distribution; it never
             # removes race-to-race variance entirely.
-            noise = noise_base + (1.0 - row["confidence_score"]) * noise_uncertainty
+            noise = (noise_base + (1.0 - row["confidence_score"]) * noise_uncertainty) * row["spread"]
             performance = (row["model_score"] - 0.5) * 5.0 + rng.gauss(0.0, noise)
             target = failed if rng.random() < row["failure_probability"] else running
             target.append((performance, driver_id))
@@ -425,6 +432,7 @@ def calculate_race_prediction(
             "variance": {
                 "base": noise_base,
                 "uncertainty": noise_uncertainty,
+                "per_driver_spread": True,
             },
         },
         "race": {
@@ -447,7 +455,8 @@ def calculate_race_prediction(
         "limitations": [
             "Grid position is not included because it is only stored with completed results.",
             "The expected field uses current non-reserve season entries and reserves who have already raced.",
-            "Sparse track, category and teammate samples are regressed toward neutral.",
+            "Sparse track and category samples are regressed toward neutral.",
+            "Crashes are priced only by each driver's failure rate, never as a last-place finish.",
         ],
         "predictions": predictions,
     }

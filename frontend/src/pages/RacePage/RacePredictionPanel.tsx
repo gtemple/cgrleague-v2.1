@@ -31,9 +31,10 @@ function CalculationTooltip() {
       </button>
       <span id="rp-predict-tooltip" className="rp-predict-tooltip" role="tooltip">
         <strong>How is this calculated?</strong>
-        We compare each driver’s long-term results, last five races, their teammate’s pace,
-        record at this track, and performance on similar circuits. Then we simulate the race
-        5,000 times. The percentages are estimates, not guarantees.
+        We compare each driver’s long-term results, last five finishes, record at this track,
+        and performance on similar circuits, plus how often they crash and how much their results
+        swing race to race. Then we simulate the race 5,000 times. The percentages are estimates,
+        not guarantees.
       </span>
     </span>
   );
