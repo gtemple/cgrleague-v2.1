@@ -11,15 +11,16 @@ __pycache__/
 *.egg-info/
 *.log
 *.sqlite3
+*.sqlite3.bak
 .venv/
 venv/
 .env
 .env.*
-!.env.example   # keep a template
+!.env.example
 
 # Django artifacts
-/media/         # user uploads
-/staticfiles/   # collectstatic output
+/media/
+/staticfiles/
 # keep migrations! (do NOT ignore: */migrations/*.py)
 
 # Test & tooling caches
