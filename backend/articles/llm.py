@@ -20,9 +20,8 @@ logger = logging.getLogger(__name__)
 ANTHROPIC = "anthropic"
 DEEPSEEK = "deepseek"
 
-ANTHROPIC_MODEL = "claude-opus-4-8"
-# deepseek-v4-flash is cheaper again; -pro reads better for prose, and is still
-# roughly an order of magnitude under Opus on output tokens.
+ANTHROPIC_MODEL = "claude-haiku-5-5"
+# deepseek-v4-flash is cheaper again; -pro reads better for prose.
 DEEPSEEK_MODEL = "deepseek-v4-pro"
 DEEPSEEK_BASE_URL = "https://api.deepseek.com"
 # Reasoning was off here on the theory that these prompts hand the model every
@@ -134,8 +133,12 @@ def _anthropic_json(user_prompt, schema, *, system, max_tokens):
         thinking={"type": "adaptive"},
         system=system,
         messages=[{"role": "user", "content": user_prompt}],
-        output_config={"format": {"type": "json_schema", "schema": schema}},
+        # Haiku 5.5 defaults to "medium"; recaps are arithmetic over tables
+        # (see DEEPSEEK_REASONING_EFFORT), so keep the depth Opus ran at.
+        output_config={"effort": "high", "format": {"type": "json_schema", "schema": schema}},
     )
+    if message.stop_reason in ("refusal", "max_tokens"):
+        raise RuntimeError(f"Anthropic response stopped with {message.stop_reason}; no article JSON to parse")
     # With thinking on, content leads with thinking blocks; the constrained JSON
     # is in the text block.
     text = next((b.text for b in message.content if b.type == "text"), "")

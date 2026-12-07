@@ -73,8 +73,8 @@ Expensive read endpoints cache their full response in Django's `LocMemCache` (24
 
 **Providers.** Every model call in the app goes through `articles/llm.py` (`generate_json`); `generator.py` reaches it via `_call_model` and never imports a vendor SDK. Two backends, chosen by `ARTICLE_LLM_PROVIDER` (default `deepseek`) or a `--provider` flag on any of the four commands:
 
-- `deepseek` — **the default.** `deepseek-v4-pro` via the OpenAI SDK against `https://api.deepseek.com`, needs `DEEPSEEK_API_KEY`. Roughly an order of magnitude cheaper on output tokens.
-- `anthropic` — `claude-opus-4-8` with adaptive thinking, needs `ANTHROPIC_API_KEY`.
+- `deepseek` — **the default.** `deepseek-v4-pro` via the OpenAI SDK against `https://api.deepseek.com`, needs `DEEPSEEK_API_KEY`.
+- `anthropic` — `claude-haiku-5-5` with adaptive thinking at effort `high`, needs `ANTHROPIC_API_KEY`.
 
 Override either model with `ANTHROPIC_MODEL` / `DEEPSEEK_MODEL`.
 
