@@ -1,7 +1,9 @@
 import { useMemo, useState } from "react";
 import { useParams, Link } from "react-router-dom";
 import { useTrackStats, type OrderBy } from "../../hooks/useTrackStats";
-import { displayImage, randomTrackImage } from "../../utils/displayImage";
+import { displayImage, randomTrackImage, trackImages } from "../../utils/displayImage";
+import { TrackMap } from "./TrackMap";
+import { ownership, hasTrackMap } from "./trackOwnership";
 import { Loader } from "../../components/Loader";
 import "./style.css";
 
@@ -43,100 +45,91 @@ export const TrackPage = () => {
     const drivers = data?.drivers ?? [];
     if (drivers.length === 0) return null;
     const totalRaces = Math.max(...drivers.map((d) => d.races_count));
-    const topWinner = [...drivers].sort((a, b) => b.wins - a.wins)[0];
+    const topWinner = [...drivers].sort((a, b) => b.wins - a.wins || b.total_points - a.total_points)[0];
     const totalLaps = drivers.reduce((s, d) => s + d.total_laps, 0);
     const distinctWinners = new Set(drivers.filter((d) => d.wins > 0).map((d) => d.driver.id)).size;
     return { totalRaces, topWinner, totalLaps, driverCount: drivers.length, distinctWinners };
   }, [data]);
 
   const trackImg = track?.image ? randomTrackImage(track.image) : null;
+  const secondImg = track?.image ? trackImages(track.image).find((u) => u !== trackImg) : undefined;
+  const shares = useMemo(() => ownership(data?.drivers ?? []), [data]);
+  const showMap = hasTrackMap(track?.image) && shares.length > 0;
+  const shareColor = useMemo(() => new Map(showMap ? shares.filter((s) => s.id != null).map((s) => [s.id, s.color]) : []), [shares, showMap]);
+  const king = summary && summary.topWinner.wins > 0 ? summary.topWinner : null;
   const km = track?.distance ? (track.distance / 1000).toFixed(3) : null;
 
   return (
     <div className="tp-page">
 
-      {/* ── Hero ── */}
+      {/* ── Hero: the photo leads ── */}
       <header className="tp-hero">
-        {trackImg && (
-          <div className="tp-hero-bg">
-            <img loading="lazy" src={trackImg} alt="" aria-hidden />
+        {trackImg && <img className="tp-hero-photo" src={trackImg} alt="" aria-hidden />}
+        <div className="tp-hero-inner">
+          <div className="tp-hero-top">
+            <Link to="/tracks" className="tp-back">← All Tracks</Link>
+            <span className="tp-eyebrow">CGR League · Circuit</span>
           </div>
-        )}
-
-        <div className="tp-hero-content">
-          <div className="tp-hero-left">
-            {trackImg && (
-              <div className="tp-track-img-wrap">
-                <img loading="lazy" src={trackImg} alt={track?.name} className="tp-track-img" />
+          <div className="tp-hero-title">
+            <h1 className="tp-title">{track?.name ?? "Track"}</h1>
+            {subtitle && (
+              <div className="tp-subtitle">
+                {track?.country && displayImage(track.country, "flags") && (
+                  <img loading="lazy" className="tp-flag" src={displayImage(track.country, "flags")} alt={track.country} />
+                )}
+                {subtitle.toUpperCase()}
               </div>
             )}
-            <div className="tp-hero-text">
-              <div className="tp-eyebrow">CGR League · Track</div>
-              <h1 className="tp-title">{track?.name ?? "Track"}</h1>
-              {subtitle && (
-                <div className="tp-subtitle">
-                  {track?.country && displayImage(track.country, "flags") && (
-                    <img loading="lazy"
-                      className="tp-flag"
-                      src={displayImage(track.country, "flags")}
-                      alt={track.country}
-                    />
-                  )}
-                  {subtitle.toUpperCase()}{km && ` · ${km} KM`}
-                </div>
-              )}
-            </div>
           </div>
-
-          <Link to="/tracks" className="tp-back">← All Tracks</Link>
+          {summary && (
+            <dl className="tp-facts">
+              {km && <div><dt>Lap length</dt><dd>{km} km</dd></div>}
+              <div><dt>Races held</dt><dd>{summary.totalRaces}</dd></div>
+              <div><dt>Winners</dt><dd>{summary.distinctWinners}</dd></div>
+              <div><dt>Drivers</dt><dd>{summary.driverCount}</dd></div>
+              {summary.totalLaps > 0 && <div><dt>Laps run</dt><dd>{summary.totalLaps.toLocaleString()}</dd></div>}
+            </dl>
+          )}
         </div>
-
-        {/* Stat strip */}
-        {summary && (
-          <>
-            <div className="tp-hero-divider" />
-            <div className="tp-stat-strip">
-              <div className="tp-stat">
-                <div className="tp-stat-value">{summary.totalRaces}</div>
-                <div className="tp-stat-label">Races Held</div>
-              </div>
-              <div className="tp-stat">
-                <div className="tp-stat-value">{summary.driverCount}</div>
-                <div className="tp-stat-label">Drivers</div>
-              </div>
-              <div className="tp-stat">
-                <div className="tp-stat-value">{summary.totalLaps.toLocaleString()}</div>
-                <div className="tp-stat-label">Total Laps</div>
-              </div>
-              <div className="tp-stat">
-                <div className="tp-stat-value">{summary.distinctWinners}</div>
-                <div className="tp-stat-label">Distinct Winners</div>
-              </div>
-              {summary.topWinner.wins > 0 && (
-                <div className="tp-stat tp-stat-winner">
-                  <div className="tp-stat-value tp-winner-name">
-                    {summary.topWinner.driver.display_name}
-                  </div>
-                  <div className="tp-stat-label">
-                    Most Wins ({summary.topWinner.wins})
-                  </div>
-                </div>
-              )}
-            </div>
-          </>
-        )}
-
-        {track?.bio && (
-          <>
-            <div className={`tp-bio${bioOpen ? " tp-bio--open" : ""}`}>{track.bio}</div>
-            <button type="button" className="tp-bio-more" onClick={() => setBioOpen(o => !o)}>
-              {bioOpen ? "Show less" : "Read more"}
-            </button>
-          </>
-        )}
       </header>
 
       <div className="tp-body">
+
+      {showMap && track?.image && (
+        <TrackMap mapKey={track.image} shares={shares} place={track.city || track.name} />
+      )}
+
+      {(king || track?.bio || secondImg) && (
+        <section className="tp-feature">
+          {king && (
+            <Link to={`/drivers/${king.driver.id}`} className="tp-king">
+              {king.driver.profile_image && (
+                <img loading="lazy" src={displayImage(king.driver.profile_image, "driver")} alt="" />
+              )}
+              <div className="tp-king-body">
+                <span className="tp-king-label">Most wins here</span>
+                <span className="tp-king-name">{king.driver.display_name}</span>
+                <span className="tp-king-line">{king.wins} win{king.wins > 1 ? "s" : ""} from {king.races_count} start{king.races_count > 1 ? "s" : ""}</span>
+                <span className="tp-king-stats">
+                  {king.total_points} pts
+                  {king.avg_finish_position != null && ` · avg P${king.avg_finish_position.toFixed(1)}`}
+                  {king.fastest_laps > 0 && ` · ${king.fastest_laps} FL`}
+                </span>
+              </div>
+            </Link>
+          )}
+          {track?.bio && (
+            <div className="tp-story">
+              <span className="tp-king-label">The story of {track.city || track.name}</span>
+              <div className={`tp-bio${bioOpen ? " tp-bio--open" : ""}`}>{track.bio}</div>
+              <button type="button" className="tp-bio-more" onClick={() => setBioOpen(o => !o)}>
+                {bioOpen ? "Show less" : "Read more"}
+              </button>
+            </div>
+          )}
+          {secondImg && <img loading="lazy" className="tp-feature-photo" src={secondImg} alt={`${track?.name} circuit`} />}
+        </section>
+      )}
 
       {/* ── Controls ── */}
       <div className="tp-controls">
@@ -214,6 +207,9 @@ export const TrackPage = () => {
                           ) : null}
                         </div>
                         <span className="tp-driver-name">{row.driver.display_name}</span>
+                        {shareColor.has(row.driver.id) && (
+                          <span className="tp-swatch" style={{ background: shareColor.get(row.driver.id) }} title="Colour on the map" />
+                        )}
                       </div>
                     </td>
                     <td className={`tp-col-num tp-pts${orderBy === "points" ? " tp-col-sorted" : ""}`}>
