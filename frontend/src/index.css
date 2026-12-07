@@ -3,36 +3,11 @@
 }
 
 :root {
-  /* Backgrounds */
-  --bg:      oklch(9% 0.005 265);
-  --surface: oklch(7% 0.005 265 / 70%);
-
-  /* Borders */
-  --border:  oklch(100% 0 0 / 8%);
-
-  /* Text */
-  --text-bright: oklch(94% 0.004 265);
-
-  /* Accent (gold) */
-  --accent:  oklch(83% 0.18 88);
-
-  /* Podium positions */
-  --pos-1:   oklch(82% 0.12 78);
-  --pos-2:   oklch(78% 0.005 255);
-  --pos-3:   oklch(65% 0.08 63);
-
-  /* Status */
-  --error:    oklch(63% 0.17 22);
-  --negative: oklch(59% 0.2  22);
-}
-
-:root {
-  font-family: "Arimo", ui-sans-serif, system-ui, -apple-system, Segoe UI,
-    Roboto, Helvetica, Arial;
+  font-family: var(--cgr-font-body);
   line-height: 1.5;
   font-weight: 400;
 
-  color: rgba(255, 255, 255, 0.87);
+  color: var(--cgr-text-primary);
   font-synthesis: none;
   text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased;

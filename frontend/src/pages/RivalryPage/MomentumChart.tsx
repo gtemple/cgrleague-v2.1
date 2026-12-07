@@ -135,7 +135,7 @@ export function MomentumChart({ timeline, nameA, nameB, colorA, colorB }: Props)
               cy={y(deltas[hover])}
               r={5}
               fill={deltas[hover] >= 0 ? colorA : colorB}
-              stroke="var(--bg)"
+              stroke="var(--cgr-card)"
               strokeWidth={2}
             />
           </g>

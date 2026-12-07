@@ -263,6 +263,6 @@
 }
 .h2h-cell-link:hover,
 .h2h-cell-link:focus-visible {
-  outline: 1px solid var(--accent);
+  outline: 1px solid var(--cgr-gold);
   outline-offset: -1px;
 }
