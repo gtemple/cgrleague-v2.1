@@ -173,7 +173,10 @@ export const HomePage = () => {
               </div>
               {upcomingPreview && (
                 <Link to={`/articles/${upcomingPreview.id}`} className="hero-preview-link">
-                  Read race preview →
+                  <span className="hero-preview-label">
+                    Preview{upcomingPreview.reading_time_minutes ? ` · ${upcomingPreview.reading_time_minutes} min` : ""}
+                  </span>
+                  <span className="hero-preview-title">{upcomingPreview.title} →</span>
                 </Link>
               )}
             </div>
