@@ -21,6 +21,7 @@ export const TrackPage = () => {
   const { trackId } = useParams<{ trackId: string }>();
 
   const [includeSprints, setIncludeSprints] = useState(false);
+  const [bioOpen, setBioOpen] = useState(false);
   const [orderBy, setOrderBy] = useState<OrderBy>("points");
   const [direction, setDirection] = useState<"asc" | "desc">("desc");
 
@@ -126,7 +127,12 @@ export const TrackPage = () => {
         )}
 
         {track?.bio && (
-          <div className="tp-bio">{track.bio}</div>
+          <>
+            <div className={`tp-bio${bioOpen ? " tp-bio--open" : ""}`}>{track.bio}</div>
+            <button type="button" className="tp-bio-more" onClick={() => setBioOpen(o => !o)}>
+              {bioOpen ? "Show less" : "Read more"}
+            </button>
+          </>
         )}
       </header>
 

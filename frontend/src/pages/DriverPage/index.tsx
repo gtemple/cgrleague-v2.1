@@ -25,6 +25,7 @@ export const DriverPage = () => {
   const totals = data?.totals;
 
   const [selectValue, setSelectValue] = useState(driverId ?? "");
+  const [bioOpen, setBioOpen] = useState(false);
   useEffect(() => {
     if (driverId != null) setSelectValue(driverId);
   }, [driverId]);
@@ -152,7 +153,12 @@ export const DriverPage = () => {
               ))}
             </div>
           {driver.bio && (
-            <div className="dp-bio">{driver.bio}</div>
+            <>
+              <div className={`dp-bio${bioOpen ? " dp-bio--open" : ""}`}>{driver.bio}</div>
+              <button type="button" className="dp-bio-more" onClick={() => setBioOpen(o => !o)}>
+                {bioOpen ? "Show less" : "Read more"}
+              </button>
+            </>
           )}
 
           </header>

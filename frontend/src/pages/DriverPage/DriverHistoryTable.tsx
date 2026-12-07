@@ -1,4 +1,5 @@
 // src/pages/DriverPage/DriverHistoryTable.tsx
+import { useState } from "react";
 import { displayImage } from "../../utils/displayImage";
 import { Loader } from "../../components/Loader";
 import { useDriverHistory } from "../../hooks/useDriverHistory";
@@ -16,6 +17,7 @@ const GRID_NOTE = "Grid position has been recorded from Season 7";
 
 export function DriverHistoryTable({ driverId }: { driverId?: string }) {
   const { data, isLoading, error } = useDriverHistory(driverId);
+  const [allCols, setAllCols] = useState(false);
 
   if (isLoading) {
     return (
@@ -50,8 +52,8 @@ export function DriverHistoryTable({ driverId }: { driverId?: string }) {
       <h2 className="dp-section-title">Career by Season</h2>
 
       <div className="dp-table-wrap">
-        <div className="dp-table-hint">Drag sideways to see more →</div>
-        <table className="dp-history-table">
+        <div className={`dp-table-hint${allCols ? "" : " dp-table-hint--wide"}`}>Drag sideways to see more →</div>
+        <table className={`dp-history-table${allCols ? "" : " dp-history-table--key"}`}>
           <thead>
             <tr>
               <th className="dp-col-season">Season</th>
@@ -180,6 +182,9 @@ export function DriverHistoryTable({ driverId }: { driverId?: string }) {
           </tbody>
         </table>
       </div>
+      <button type="button" className="dp-cols-toggle" onClick={() => setAllCols(a => !a)}>
+        {allCols ? "Show key stats only" : "Show all 23 stats"}
+      </button>
     </section>
   );
 }

@@ -494,9 +494,17 @@
 
 @media (max-width: 640px) {
   .team-hero { padding: 14px 16px 22px; }
-  .team-hero-body { grid-template-columns: 1fr; }
-  .team-logo-wrap { width: 90px; height: 90px; }
+  .team-hero-body { grid-template-columns: 64px 1fr; gap: 14px; align-items: start; }
+  .team-logo-wrap { width: 64px; height: 64px; }
+  .team-name { margin: 0; font-size: 40px; }
   .team-name { white-space: normal; }
   .team-picker { width: 160px; }
   .team-body { padding: 20px 16px 40px; }
+
+  .team-stat-strip { grid-template-columns: repeat(4, 1fr); margin-top: 16px; }
+  .team-stat { padding: 10px 2px; border-bottom: 1px solid var(--cgr-ink-border); }
+  .team-stat:nth-child(4n) { border-right: none; }
+  .team-stat:nth-last-child(-n+4) { border-bottom: none; }
+  .team-stat-value { font-size: 17px; }
+  .team-stat-label { font-size: 7px; letter-spacing: 0.06em; }
 }
