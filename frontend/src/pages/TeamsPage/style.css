@@ -391,6 +391,9 @@
   border-left: 1px solid var(--cgr-border-hairline);
 }
 
+.tix-grid tbody th .tix-team { white-space: normal; line-height: 1.2; }
+.tix-grid tbody th .tix-team span { min-width: 0; overflow-wrap: anywhere; }
+
 .tix-grid td.is-empty { background: var(--cgr-row-hover); }
 
 .tix-grid-cell {
@@ -401,6 +404,7 @@
 
 .tix-grid-cell > div {
   display: flex;
+  overflow-wrap: anywhere;
   flex-direction: column;
   font-size: 12.5px;
   line-height: 1.35;
