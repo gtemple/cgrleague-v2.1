@@ -41,6 +41,8 @@ export type DriverDetail = {
     avg_finish: number | null;
     ppr: number | null;
     avg_positions_gained: number | null;
+    finish_rate: number | null;
+    pole_to_win_rate: number | null;
   };
   dna: DriverDNA | null;
 };

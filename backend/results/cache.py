@@ -70,6 +70,9 @@ def key_hof_stats():
 def key_drivers_grid():
     return "drivers:grid"
 
+def key_driver_log(driver_id):
+    return f"driver:{driver_id}:log"
+
 def key_rivalry(a, b):
     lo, hi = sorted((int(a), int(b)))
     return f"rivalry:{lo}:{hi}"
@@ -156,6 +159,7 @@ def invalidate_for_result(instance):
     from drivers.models import Driver
     for other_id in Driver.objects.values_list("id", flat=True):
         keys.append(key_driver_rivals(other_id))
+        keys.append(key_driver_log(other_id))
         if other_id != driver_id:
             keys.append(key_rivalry(driver_id, other_id))
 
@@ -167,7 +171,10 @@ def invalidate_for_race(instance):
     Delete cached responses that depend on Race fields (schedule, laps, notes)
     rather than on results. Called by the Race post_save / post_delete signals.
     """
+    from drivers.models import Driver
+
     cache.delete_many([
+        *[key_driver_log(d) for d in Driver.objects.values_list("id", flat=True)],
         key_next_race_teaser(False),
         key_next_race_teaser(True),
         key_race_detail(instance.pk),
@@ -197,6 +204,7 @@ def invalidate_for_seat(instance):
         key_timeline(season_id),
         key_h2h(),
         key_drivers_grid(),
+        key_driver_log(instance.driver_id),
         key_hof(False, True),
         key_hof(True, True),
         key_hof(False, False),
