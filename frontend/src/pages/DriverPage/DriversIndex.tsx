@@ -1,214 +1,241 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
-import { useDriversHomepage } from "../../hooks/useDriversHomepage";
-import type { HumanSpotlightEntry, AllDriverEntry } from "../../hooks/useDriversHomepage";
+import {
+  useDriversGrid,
+  type Alumnus,
+  type DriversGridData,
+  type FormResult,
+  type GridDriver,
+  type GridLineup,
+  type GridTeam,
+} from "../../hooks/useDriversGrid";
 import { displayImage } from "../../utils/displayImage";
 import { Loader } from "../../components/Loader";
 import "./DriversIndex.css";
 
-// ─── Human spotlight card ─────────────────────────────────────────────────────
+const fullName = (d: { first_name: string; last_name: string }) => `${d.first_name} ${d.last_name}`.trim();
+const shortName = (d: GridDriver) => (d.human ? d.first_name : d.last_name);
+const ordinal = (n: number) => `${n}${n % 100 >= 11 && n % 100 <= 13 ? "th" : ({ 1: "st", 2: "nd", 3: "rd" } as Record<number, string>)[n % 10] ?? "th"}`;
+const matches = (q: string, d: { first_name: string; last_name: string }) => fullName(d).toLowerCase().includes(q);
 
-function HumanCard({ entry }: { entry: HumanSpotlightEntry }) {
-  const { driver, position, points, wins, team, last_finish, is_reserve } = entry;
-  const avatarUrl = driver.profile_image ? displayImage(driver.profile_image, "driver") : null;
-  const flagUrl = driver.country_of_representation
-    ? displayImage(driver.country_of_representation, "flags")
-    : null;
-  const accent = team?.color || "#7a766b";
-
+function Photo({ d, size }: { d: GridDriver; size: number }) {
+  const src = d.profile_image ? displayImage(d.profile_image, "driver") : null;
   return (
-    <Link
-      to={`/drivers/${driver.id}`}
-      className="dix-human-card"
-      style={{ "--accent": accent } as React.CSSProperties}
-    >
-      <div className="dix-human-bar" />
-      <div className="dix-human-body">
-        <div className="dix-human-top">
-          <div className="dix-human-id">
-            <div className="dix-human-avatar">
-              {avatarUrl
-                ? <img loading="lazy" src={avatarUrl} alt="" />
-                : <div className="dix-human-avatar-placeholder" />}
-            </div>
+    <span className="dix-photo" style={{ width: size, height: size }}>
+      {src ? <img src={src} alt="" loading="lazy" /> : `${d.first_name[0] ?? ""}${d.last_name[0] ?? ""}`}
+    </span>
+  );
+}
+
+function Logo({ team, size = 30 }: { team: GridTeam; size?: number }) {
+  return (
+    <span className="dix-logo" style={{ width: size, height: size }}>
+      {team.logo_image && <img src={displayImage(team.logo_image, "team")} alt="" loading="lazy" />}
+    </span>
+  );
+}
+
+function Chip({ p }: { p: FormResult }) {
+  if (p === "DNF") return <span className="dix-chip is-dnf">DNF</span>;
+  const tier = p === 1 ? "win" : p <= 3 ? "podium" : p <= 10 ? "points" : "out";
+  return <span className={`dix-chip is-${tier}`}>{p}</span>;
+}
+
+function Form({ form }: { form: FormResult[] }) {
+  return <span className="dix-form" aria-label={`Last ${form.length} results: ${form.join(", ")}`}>{form.map((p, i) => <Chip key={i} p={p} />)}</span>;
+}
+
+function Humans({ data }: { data: DriversGridData }) {
+  return (
+    <div className="dix-humans">
+      {data.humans.map((d) =>
+        d.position == null ? (
+          <Link key={d.id} to={`/drivers/${d.id}`} className="dix-human is-reserve">
+            <Photo d={d} size={58} />
             <div>
-              <div className="dix-human-nat-row">
-                {flagUrl && <img loading="lazy" className="dix-human-flag" src={flagUrl} alt="" />}
-                {is_reserve
-                  ? <span className="dix-human-reserve">RESERVE</span>
-                  : <span className="dix-human-dot" />}
-              </div>
-              <div className="dix-human-name">{driver.display_name}</div>
-              <div className="dix-human-team">{(team?.display_name ?? team?.name ?? "").toUpperCase()}</div>
+              <div className="dix-human-name">{fullName(d)}</div>
+              <div className="dix-human-meta">{d.reserve ? "Reserve" : "Driver"} · {d.team?.display_name} · yet to start a race</div>
             </div>
-          </div>
-          <span className="dix-human-pos">P{position}</span>
-        </div>
-        <div className="dix-human-stats">
-          <div className="dix-human-stat">
-            <div className="dix-human-stat-value">{points}</div>
-            <div className="dix-human-stat-label">POINTS</div>
-          </div>
-          <div className="dix-human-stat">
-            <div className="dix-human-stat-value">{wins}</div>
-            <div className="dix-human-stat-label">WINS</div>
-          </div>
-          <div className="dix-human-stat">
-            <div className="dix-human-stat-value">{last_finish != null ? `P${last_finish}` : "—"}</div>
-            <div className="dix-human-stat-label">LAST RACE</div>
-          </div>
-        </div>
-      </div>
-    </Link>
+          </Link>
+        ) : (
+          <Link key={d.id} to={`/drivers/${d.id}`} className="dix-human" style={{ borderTopColor: d.team?.color || undefined }}>
+            <Photo d={d} size={58} />
+            <div className="dix-human-body">
+              <div className="dix-human-top">
+                <span className="dix-human-name">{fullName(d)}</span>
+                <span className="dix-human-pos">P{d.position}</span>
+              </div>
+              <div className="dix-human-meta">
+                {d.team?.display_name} · {d.points} pts · {d.wins} {d.wins === 1 ? "win" : "wins"} this season · {d.career.wins} career
+              </div>
+              <Form form={d.form} />
+            </div>
+          </Link>
+        ),
+      )}
+    </div>
   );
 }
 
-// ─── Roster row ────────────────────────────────────────────────────────────────
-
-function RosterRow({ entry, rank, maxPoints }: { entry: AllDriverEntry; rank: number; maxPoints: number }) {
-  const { driver, is_human, career_points, career_wins, career_races, specialist_label } = entry;
-  const flagUrl = driver.country_of_representation
-    ? displayImage(driver.country_of_representation, "flags")
-    : null;
-  const barPct = maxPoints > 0 ? Math.round((career_points / maxPoints) * 100) : 0;
-
+function DriverCell({ d, right = false }: { d: GridDriver; right?: boolean }) {
+  const c = d.career;
   return (
-    <Link to={`/drivers/${driver.id}`} className="dix-roster-row">
-      <div className="dix-roster-rank">{rank}</div>
-      <div className="dix-roster-identity">
-        <span className="dix-roster-bar" />
-        {flagUrl && <img loading="lazy" className="dix-roster-flag" src={flagUrl} alt="" />}
-        <span className="dix-roster-name">{driver.display_name}</span>
-        {is_human && <span className="dix-roster-human-badge">HUMAN</span>}
-        {specialist_label && <span className="dix-roster-specialty">{specialist_label}</span>}
+    <div className={`dix-driver${right ? " is-right" : ""}`}>
+      <Photo d={d} size={52} />
+      <div className="dix-driver-body">
+        <div className="dix-driver-top">
+          <span className="dix-driver-pos">{d.position ? `P${d.position}` : "–"}</span>
+          <Link to={`/drivers/${d.id}`} className={`dix-driver-name${d.human ? " is-human" : ""}`}>{fullName(d)}</Link>
+        </div>
+        <div className="dix-driver-meta">
+          {d.points} pts · best {d.best ? ordinal(d.best) : "–"} · {c.seasons} {c.seasons === 1 ? "season" : "seasons"} · {c.wins} career wins
+          {c.titles > 0 && <span className="dix-stars"> {"★".repeat(c.titles)}</span>}
+        </div>
+        <Form form={d.form} />
       </div>
-      <div className="dix-roster-pts">
-        <span className="dix-roster-bar-track">
-          <span className="dix-roster-bar-fill" style={{ width: `${barPct}%` }} />
+    </div>
+  );
+}
+
+function Battle({ line }: { line: GridLineup }) {
+  if (!line.h2h) return <div />;
+  const [w, l] = line.h2h;
+  const [a, b] = line.drivers;
+  const lead = w >= l ? a : b;
+  return (
+    <div className="dix-battle">
+      <span className="dix-label">Teammate battle</span>
+      <span className="dix-battle-bar">
+        <b>{w}</b>
+        <span className="dix-battle-track">
+          <span style={{ flex: w, background: line.team.color || undefined }} />
+          <span style={{ flex: l }} />
         </span>
-        <span className="dix-roster-pts-value">{career_points.toLocaleString()}</span>
-      </div>
-      <div className={`dix-roster-wins${career_wins > 0 ? " dix-roster-wins--active" : ""}`}>{career_wins}</div>
-      <div className="dix-roster-races">{career_races}</div>
-    </Link>
+        <span className="dix-muted">{l}</span>
+      </span>
+      <span className="dix-battle-note">{w === l ? `level at ${w}–${l}` : `${shortName(lead)} ahead ${Math.max(w, l)} of ${w + l}`}</span>
+    </div>
   );
 }
 
-// ─── Page ─────────────────────────────────────────────────────────────────────
-
-type GridMode = "all" | "human";
-
-export const DriversIndex = () => {
-  const { data, isLoading, error } = useDriversHomepage();
-  const [search, setSearch] = useState("");
-  const [filter, setFilter] = useState<GridMode>("all");
-
-  if (isLoading) return (
-    <div className="dix-page">
-      <div className="dix-header-band">
-        <div className="dix-header-inner">
-          <div>
-            <div className="dix-eyebrow">CGR LEAGUE · ROSTER</div>
-            <h1 className="dix-title">Drivers</h1>
-          </div>
+function Lineups({ teams }: { teams: GridLineup[] }) {
+  return (
+    <div className="dix-panel">
+      {teams.map((line) => (
+        <div key={line.team.id} className="dix-lineup" style={{ borderLeftColor: line.team.color || undefined }}>
+          <Link to={`/teams/${line.team.id}`} className="dix-team"><Logo team={line.team} /><span>{line.team.display_name}</span></Link>
+          <DriverCell d={line.drivers[0]} />
+          <Battle line={line} />
+          {line.drivers[1] ? <DriverCell d={line.drivers[1]} right /> : <div />}
+          {line.drivers.slice(2).map((d) => (
+            <div key={d.id} className="dix-lineup-extra"><DriverCell d={d} /></div>
+          ))}
         </div>
-      </div>
-      <div className="dix-body">
-        <Loader label="Loading drivers…" full />
-      </div>
+      ))}
     </div>
   );
-  if (error || !data) return <div style={{ color: "crimson", padding: 20 }}>Failed to load drivers.</div>;
+}
 
-  const { human_spotlight, all_drivers, latest_season_id } = data;
+function Standings({ teams, q }: { teams: GridLineup[]; q: string }) {
+  const rows = teams
+    .flatMap((t) => t.drivers.map((d) => ({ d, team: t.team })))
+    .filter(({ d, team }) => !q || matches(q, d) || team.display_name.toLowerCase().includes(q))
+    .sort((a, b) => (a.d.position ?? 999) - (b.d.position ?? 999));
+  return (
+    <div className="dix-panel">
+      {rows.map(({ d, team }) => (
+        <div key={d.id} className="dix-standing" style={{ borderLeftColor: team.color || undefined }}>
+          <DriverCell d={d} />
+          <Link to={`/teams/${team.id}`} className="dix-team"><Logo team={team} size={26} /><span>{team.display_name}</span></Link>
+        </div>
+      ))}
+    </div>
+  );
+}
 
-  const baseList = filter === "human" ? all_drivers.filter((d) => d.is_human) : all_drivers;
-  const filtered = search.trim()
-    ? baseList.filter((d) => d.driver.display_name.toLowerCase().includes(search.toLowerCase()))
-    : baseList;
+function Alumni({ rows }: { rows: Alumnus[] }) {
+  return (
+    <div className="dix-panel dix-scroll">
+      <table className="dix-table">
+        <thead>
+          <tr>
+            <th className="is-left">Driver</th><th className="is-left">Seasons</th><th>Starts</th><th>Wins</th><th>Points</th><th>Best finish</th><th>Titles</th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((a) => (
+            <tr key={a.id}>
+              <td className="is-left"><Link to={`/drivers/${a.id}`} className={a.human ? "is-human" : undefined}>{fullName(a)}</Link></td>
+              <td className="is-left dix-muted">S{a.first}{a.last !== a.first && `–S${a.last}`}</td>
+              <td>{a.starts}</td>
+              <td className="is-strong">{a.wins || <span className="dix-faint">·</span>}</td>
+              <td>{a.points.toLocaleString()}</td>
+              <td>{ordinal(a.best)}</td>
+              <td className="dix-stars">{a.titles ? "★".repeat(a.titles) : <span className="dix-faint">·</span>}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
 
-  const maxPoints = Math.max(1, ...all_drivers.map((d) => d.career_points));
+export function DriversIndex() {
+  const { data, isLoading, error } = useDriversGrid();
+  const [view, setView] = useState<"team" | "standings">("team");
+  const [query, setQuery] = useState("");
+  const q = query.trim().toLowerCase();
+
+  const teams = data?.teams.filter((t) => !q || t.drivers.some((d) => matches(q, d) || t.team.display_name.toLowerCase().includes(q))) ?? [];
+  const alumni = data?.alumni.filter((a) => !q || matches(q, a)) ?? [];
+  const total = (data?.teams.reduce((n, t) => n + t.drivers.length, 0) ?? 0) + (data?.alumni.length ?? 0);
 
   return (
     <div className="dix-page">
-
-      {/* ── Header band ── */}
-      <div className="dix-header-band">
-        <div className="dix-header-inner">
-          <div>
-            <div className="dix-eyebrow">CGR LEAGUE · ROSTER</div>
-            <h1 className="dix-title">Drivers</h1>
-          </div>
-          <div className="dix-header-chips">
-            {latest_season_id && <span className="dix-chip">SEASON {latest_season_id}</span>}
-            <span className="dix-chip dix-chip--accent">{all_drivers.length} DRIVERS</span>
-          </div>
-        </div>
-      </div>
-
-      <div className="dix-body">
-
-        {/* ── The humans ── */}
-        {human_spotlight.length > 0 && (
-          <section className="dix-section">
-            <div className="dix-section-eyebrow-row">
-              <span className="dix-section-eyebrow">THE HUMANS</span>
-              {latest_season_id && <span className="dix-section-eyebrow-sub">· SEASON {latest_season_id} · LEAGUE MEMBERS</span>}
-            </div>
-            <div className="dix-human-grid">
-              {human_spotlight.map((entry) => (
-                <HumanCard key={entry.driver.id} entry={entry} />
-              ))}
-            </div>
-          </section>
-        )}
-
-        {/* ── All drivers ── */}
-        <div className="dix-roster-card">
-          <div className="dix-roster-header">
-            <span className="dix-section-eyebrow">ALL DRIVERS · CAREER</span>
-            <div className="dix-roster-controls">
-              <div className="dix-toggle">
-                <button
-                  className={filter === "all" ? "dix-toggle-btn dix-toggle-btn--active" : "dix-toggle-btn"}
-                  onClick={() => setFilter("all")}
-                >
-                  All
-                </button>
-                <button
-                  className={filter === "human" ? "dix-toggle-btn dix-toggle-btn--active" : "dix-toggle-btn"}
-                  onClick={() => setFilter("human")}
-                >
-                  Human
-                </button>
+      {isLoading && <Loader full />}
+      {error && <div className="dix-wrap dix-error">Couldn't load drivers.</div>}
+      {data && (
+        <>
+          <header className="dix-hero">
+            <div className="dix-wrap">
+              <div className="dix-hero-top">
+                <div>
+                  <div className="dix-eyebrow">
+                    Drivers · Season {data.season_id}{data.round != null && ` · ${data.live ? "after" : "final"} round ${data.round}`}
+                  </div>
+                  <h1 className="dix-title">The grid</h1>
+                </div>
+                <div className="dix-controls">
+                  <div role="group" aria-label="Order" className="dix-seg">
+                    <button type="button" aria-pressed={view === "team"} onClick={() => setView("team")}>By team</button>
+                    <button type="button" aria-pressed={view === "standings"} onClick={() => setView("standings")}>By standings</button>
+                  </div>
+                  <input
+                    type="search"
+                    className="dix-search"
+                    placeholder={`Search ${total} drivers…`}
+                    aria-label="Search drivers"
+                    value={query}
+                    onChange={(e) => setQuery(e.target.value)}
+                  />
+                </div>
               </div>
-              <input
-                className="dix-search"
-                type="search"
-                placeholder="Search drivers…"
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-              />
+              <Humans data={data} />
             </div>
-          </div>
+          </header>
 
-          <div className="dix-roster-col-header">
-            <div className="dix-roster-rank">#</div>
-            <div>DRIVER</div>
-            <div className="dix-roster-col-right">CAREER PTS</div>
-            <div className="dix-roster-col-right">WINS</div>
-            <div className="dix-roster-col-right">RACES</div>
-          </div>
+          <main className="dix-wrap dix-main">
+            <h2 className="dix-h2">
+              Season {data.season_id} {view === "team" ? "line-ups" : "standings"}
+              <small>form = last 6 races{view === "team" && " · teammate battle = who finished ahead"}</small>
+            </h2>
+            {teams.length ? (view === "team" ? <Lineups teams={teams} /> : <Standings teams={teams} q={q} />) : <p className="dix-empty">No Season {data.season_id} driver matches “{query}”.</p>}
 
-          {filtered.map((entry, i) => (
-            <RosterRow key={entry.driver.id} entry={entry} rank={i + 1} maxPoints={maxPoints} />
-          ))}
-          {filtered.length === 0 && (
-            <div className="dix-empty">NO DRIVERS MATCH "{search.toUpperCase()}"</div>
-          )}
-        </div>
-
-      </div>
+            <h2 className="dix-h2">Alumni <small>raced in earlier seasons · full career numbers in the <Link to="/hall-of-fame">Hall of Fame</Link></small></h2>
+            {alumni.length ? <Alumni rows={alumni} /> : <p className="dix-empty">No alumni match “{query}”.</p>}
+          </main>
+        </>
+      )}
     </div>
   );
-};
+}

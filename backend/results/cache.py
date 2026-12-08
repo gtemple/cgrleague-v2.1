@@ -67,6 +67,9 @@ def key_h2h():
 def key_hof_stats():
     return "hof:stats"
 
+def key_drivers_grid():
+    return "drivers:grid"
+
 def key_rivalry(a, b):
     lo, hi = sorted((int(a), int(b)))
     return f"rivalry:{lo}:{hi}"
@@ -144,6 +147,7 @@ def invalidate_for_result(instance):
         key_hof(True, False),
         key_h2h(),
         key_hof_stats(),
+        key_drivers_grid(),
     ]
 
     # Rivalry pages are per-pair, so drop every pair this driver appears in.
@@ -192,6 +196,7 @@ def invalidate_for_seat(instance):
         key_matrix(season_id, False),
         key_timeline(season_id),
         key_h2h(),
+        key_drivers_grid(),
         key_hof(False, True),
         key_hof(True, True),
         key_hof(False, False),

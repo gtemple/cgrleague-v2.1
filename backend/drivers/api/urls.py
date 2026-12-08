@@ -1,8 +1,10 @@
 from django.urls import path
+from .grid import DriversGridView
 from .views import DriversListView, DriverDetailView, DriverHistoryView, DriverTrackStatsView, DriversHomepageView, DriverSpecializationView
 
 urlpatterns = [
     path("drivers/", DriversListView.as_view(), name="drivers-list"),
+    path("drivers/grid/", DriversGridView.as_view(), name="drivers-grid"),
     path("drivers/homepage/", DriversHomepageView.as_view(), name="drivers-homepage"),
     path("drivers/<int:driver_id>/", DriverDetailView.as_view(), name="driver-detail"),
     path("drivers/<int:driver_id>/history/", DriverHistoryView.as_view(), name="driver-history"),
