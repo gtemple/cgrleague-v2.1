@@ -61,6 +61,9 @@ def key_team_detail(team_id):
 def key_h2h():
     return "hof:h2h"
 
+def key_hof_stats():
+    return "hof:stats"
+
 def key_rivalry(a, b):
     lo, hi = sorted((int(a), int(b)))
     return f"rivalry:{lo}:{hi}"
@@ -136,6 +139,7 @@ def invalidate_for_result(instance):
         key_hof(False, False),
         key_hof(True, False),
         key_h2h(),
+        key_hof_stats(),
     ]
 
     # Rivalry pages are per-pair, so drop every pair this driver appears in.

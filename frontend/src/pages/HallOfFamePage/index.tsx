@@ -1,276 +1,370 @@
-import { useState, useMemo } from "react";
+import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
-import { useHallOfFame, type HallOfFameDriver, type SeasonBestEntry, type HallOfFameData } from "../../hooks/useHallOfFame";
-import { H2HMatrix } from "../../components/H2HMatrix";
+import { useHofStats, type HofDriver, type HofStats } from "../../hooks/useHofStats";
 import { displayImage } from "../../utils/displayImage";
 import { Loader } from "../../components/Loader";
 import "./style.css";
 
-// ─── Driver avatar ────────────────────────────────────────────────────────────
+const pct = (a: number, b: number) => (b ? (100 * a) / b : 0);
+const lastName = (name: string) => name.split(" ").slice(1).join(" ") || name;
+const ordinal = (n: number) => `${n}${n % 100 >= 11 && n % 100 <= 13 ? "th" : ["th", "st", "nd", "rd"][n % 10] ?? "th"}`;
+const short = (d: HofDriver) => (d.human ? d.first_name : d.last_name);
 
-type SeasonBestDriverInfo = NonNullable<SeasonBestEntry>["driver"];
+function PosCell({ pos, live }: { pos?: number; live?: boolean }) {
+  if (pos == null) return <span className="hof-pos hof-pos-none" />;
+  const tier = pos === 1 && !live ? "gold" : pos <= 3 ? "podium" : pos <= 6 ? "mid" : pos <= 10 ? "low" : "out";
+  return <span className={`hof-pos hof-pos-${tier}`} title={live ? "In progress" : undefined}>{pos}</span>;
+}
 
-const DriverAvatar = ({ driver, size = "md" }: { driver: HallOfFameDriver | SeasonBestDriverInfo; size?: "sm" | "md" | "lg" }) => (
-  <div className={`hof-avatar hof-avatar-${size}`}>
-    {driver?.profile_image
-      ? <img loading="lazy" src={displayImage(driver.profile_image, "driver")} alt={driver.last_name} />
-      : null}
-  </div>
-);
-
-// ─── Hero podium (Career Points) ──────────────────────────────────────────────
-
-type PodiumProps = {
-  drivers: HallOfFameDriver[];
-  metric: keyof HallOfFameDriver;
-  label: string;
-};
-
-const Podium = ({ drivers, metric, label }: PodiumProps) => {
-  if (drivers.length === 0) return null;
-
-  const sorted = [...drivers]
-    .sort((a, b) => (b[metric] as number) - (a[metric] as number))
-    .slice(0, 3);
-
-  // Display order: 2nd left, 1st centre, 3rd right
-  const displayOrder = [sorted[1], sorted[0], sorted[2]].filter(Boolean);
-
+function SeasonRow({ d, seasons, live }: { d: HofDriver; seasons: number[]; live: number | null }) {
   return (
-    <div className="hof-card hof-hero-card">
-      <div className="hof-card-header">{label}</div>
-      <div className="hof-podium-stage">
-        {displayOrder.map((driver) => {
-          const rank = sorted.findIndex(d => d.id === driver.id) + 1;
-          return (
-            <div key={driver.id} className={`hof-podium-spot hof-rank-${rank}`}>
-              <div className="hof-podium-info">
-                <DriverAvatar driver={driver} size={rank === 1 ? "lg" : "md"} />
-                <div className="hof-podium-name">{driver.first_name} {driver.last_name}</div>
-                <div className="hof-podium-value">{driver[metric] as number}</div>
-              </div>
-              <div className="hof-podium-step">
-                <span className="hof-podium-rank-num">{rank}</span>
-              </div>
-            </div>
-          );
-        })}
-      </div>
-    </div>
+    <span className="hof-seasonrow">
+      {seasons.map((s) => <PosCell key={s} pos={d.season_positions[s]} live={s === live} />)}
+    </span>
   );
-};
+}
 
-// ─── Leaderboard card (Championships / Wins / Podiums / Poles) ───────────────
-
-const RANK_LABELS = ["1st", "2nd", "3rd"];
-
-const LeaderboardCard = ({
-  title,
-  drivers,
-  metric,
-}: {
-  title: string;
-  drivers: HallOfFameDriver[];
-  metric: keyof HallOfFameDriver;
-}) => {
-  const sorted = [...drivers]
-    .sort((a, b) => (b[metric] as number) - (a[metric] as number))
-    .slice(0, 3);
-
+function Hero({ data }: { data: HofStats }) {
+  const s = data.summary;
+  const kpis: [string | number, string, boolean?][] = [
+    [s.seasons, "seasons"],
+    [s.races, "races"],
+    [s.drivers, "drivers"],
+    [s.human_wins, `human wins · ${Math.round(pct(s.human_wins, s.wins))}%`, true],
+    [s.human_titles, "human titles", true],
+    [s.closest_title ?? "–", "pts closest title"],
+  ];
   return (
-    <div className="hof-card hof-lb-card">
-      <div className="hof-card-header">{title}</div>
-      <div className="hof-lb-rows">
-        {sorted.map((driver, i) => (
-          <div key={driver.id} className={`hof-lb-row hof-lb-rank-${i + 1}`}>
-            <span className="hof-lb-rank">{RANK_LABELS[i]}</span>
-            <DriverAvatar driver={driver} size="sm" />
-            <span className="hof-lb-name">{driver.first_name} {driver.last_name}</span>
-            <span className="hof-lb-value">{driver[metric] as number}</span>
+    <header className="hof-hero">
+      <div className="hof-wrap">
+        <div className="hof-hero-top">
+          <div>
+            <div className="hof-eyebrow">Hall of Fame · all-time</div>
+            <h1 className="hof-title">The numbers</h1>
           </div>
-        ))}
+          <dl className="hof-kpis">
+            {kpis.map(([v, l, red]) => (
+              <div key={l} className="hof-kpi">
+                <dd className={red ? "hof-red" : undefined}>{v}</dd>
+                <dt>{l}</dt>
+              </div>
+            ))}
+          </dl>
+        </div>
+        <ol className="hof-champs">
+          {data.seasons.map((x) => (
+            <li key={x.season_id} className="hof-champ">
+              <span className="hof-champ-bar" style={{ background: x.team.color ?? "var(--cgr-text-on-dark-faint)" }} />
+              <div className="hof-champ-body">
+                <div className="hof-champ-head">
+                  <Link to={`/seasons/${x.season_id}`}>S{x.season_id}</Link>
+                  <span>{x.live ? "Leading" : "★"}</span>
+                </div>
+                <Link to={`/drivers/${x.champion.id}`} className="hof-champ-name">{lastName(x.champion.name)}</Link>
+                <div className="hof-champ-meta">
+                  {x.points} pts · +{x.margin}
+                  {x.runner_up && <><br />2nd {lastName(x.runner_up.name)}</>}
+                  {x.top_human && (
+                    <><br /><span className={x.top_human.position <= 2 ? "hof-red" : undefined}>
+                      {x.top_human.name.split(" ")[0]} · {ordinal(x.top_human.position)}
+                    </span></>
+                  )}
+                </div>
+                <div className="hof-champ-split" aria-label={`Humans won ${x.human_wins} of ${x.races}`}>
+                  <span style={{ flex: x.human_wins }} className="hof-split-h" />
+                  <span style={{ flex: x.races - x.human_wins }} className="hof-split-a" />
+                </div>
+                <div className="hof-champ-foot">humans {x.human_wins}/{x.races} wins</div>
+              </div>
+            </li>
+          ))}
+        </ol>
       </div>
-    </div>
+    </header>
   );
-};
+}
 
-// ─── Award card (FL / DOTD / Clean / Overtakes) ──────────────────────────────
-
-const AwardCard = ({
-  title,
-  value,
-  driver,
-  accent,
-}: {
-  title: string;
-  value: number;
-  driver: HallOfFameDriver;
-  accent: string;
-}) => (
-  <div className="hof-card hof-award-card">
-    <div className="hof-card-header">{title}</div>
-    <div className="hof-award-body">
-      <DriverAvatar driver={driver} size="md" />
-      <div className="hof-award-info">
-        <div className="hof-award-name">{driver.first_name} {driver.last_name}</div>
-        <div className="hof-award-value" style={{ color: accent }}>{value}</div>
-      </div>
-    </div>
-  </div>
-);
-
-// ─── Season Best card ─────────────────────────────────────────────────────────
-
-const SeasonBestCard = ({
-  title,
-  entry,
-  unit,
-  accent,
-}: {
-  title: string;
-  entry: SeasonBestEntry;
-  unit?: string;
-  accent: string;
-}) => {
-  if (!entry) return null;
-  const { driver, season_id, value } = entry;
+function HumanCard({ d, data, seasonIds }: { d: HofDriver; data: HofStats; seasonIds: number[] }) {
+  const finished = Object.entries(d.season_positions).filter(([s]) => Number(s) !== data.live_season);
+  const best = finished.sort((a, b) => a[1] - b[1] || Number(a[0]) - Number(b[0]))[0];
+  const circuit = data.tracks
+    .map((t) => ({ t, n: t.wins[d.id] ?? 0 }))
+    .sort((a, b) => b.n - a.n || a.t.races - b.t.races)[0];
+  const now = data.live_season != null ? d.season_positions[data.live_season] : undefined;
+  const cells: [string, string | number][] = [
+    ["Wins", d.wins], ["Win %", pct(d.wins, d.starts).toFixed(1)], ["Podiums", d.podiums], ["Pod %", pct(d.podiums, d.starts).toFixed(0)],
+    ["Avg fin", d.avg_finish?.toFixed(1) ?? "–"], ["Median", d.median_finish ?? "–"], ["Top 5 %", pct(d.top5, d.starts).toFixed(0)], ["Pts/start", (d.points / d.starts).toFixed(1)],
+    ["Poles¹", d.poles], ["FL", d.fastest_laps], ["DOTD", d.dotd], ["DNF", d.dnf],
+  ];
+  const notes = [
+    best && `Best: ${ordinal(best[1])} in S${best[0]}`,
+    circuit?.n ? `${circuit.t.code} ${circuit.n}/${circuit.t.races}` : null,
+    now != null && `Now ${ordinal(now)} in S${data.live_season}`,
+  ].filter(Boolean);
   return (
-    <div className="hof-card hof-best-card">
-      <div className="hof-card-header">{title}</div>
-      <div className="hof-best-body">
-        <DriverAvatar driver={driver} size="md" />
-        <div className="hof-best-info">
-          <div className="hof-best-name">{driver.first_name} {driver.last_name}</div>
-          <Link to={`/seasons/${season_id}`} className="hof-best-season">
-            Season {season_id}
-          </Link>
+    <article className="hof-panel hof-human">
+      <div className="hof-human-head">
+        {d.profile_image && <img src={displayImage(d.profile_image, "driver")} alt="" loading="lazy" />}
+        <div>
+          <Link to={`/drivers/${d.id}`} className="hof-human-name">{d.name}</Link>
+          <div className="hof-human-seasons"><span>S{seasonIds[0]}–S{seasonIds[seasonIds.length - 1]}</span><SeasonRow d={d} seasons={seasonIds} live={data.live_season} /></div>
         </div>
-        <div className="hof-best-value" style={{ color: accent }}>
-          {value}{unit ? <span className="hof-best-unit">{unit}</span> : null}
-        </div>
+      </div>
+      <dl className="hof-human-grid">
+        {cells.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}
+      </dl>
+      <div className="hof-human-note">{notes.join(" · ")}</div>
+    </article>
+  );
+}
+
+type SortKey = "points" | "wins" | "winPct" | "podiums" | "podPct" | "top5Pct" | "avg" | "starts" | "poles" | "fl" | "dotd" | "dnf" | "pps" | "titles" | "seasons";
+const COLS: [SortKey | null, string, string?][] = [
+  [null, "#"], [null, "Driver"], ["seasons", "Seas"], ["starts", "Starts"], ["wins", "W"], ["winPct", "W%"], ["podiums", "Pod"], ["podPct", "Pod%"],
+  ["top5Pct", "Top5%"], ["avg", "Avg", "Average finish, lower is better"], [null, "Med"], ["poles", "Poles¹"], ["fl", "FL"], ["dotd", "DOTD"], ["dnf", "DNF"],
+  ["points", "Pts"], ["pps", "Pts/st"], ["titles", "Titles"],
+];
+const sortValue = (d: HofDriver, k: SortKey): number => ({
+  points: d.points, wins: d.wins, winPct: pct(d.wins, d.starts), podiums: d.podiums, podPct: pct(d.podiums, d.starts),
+  top5Pct: pct(d.top5, d.starts), avg: -(d.avg_finish ?? 99), starts: d.starts, poles: d.poles, fl: d.fastest_laps, dotd: d.dotd,
+  dnf: d.dnf, pps: d.points / d.starts, titles: d.titles, seasons: d.seasons,
+}[k]);
+
+function AllTimeTable({ data, seasonIds }: { data: HofStats; seasonIds: number[] }) {
+  const [sort, setSort] = useState<SortKey>("points");
+  const [all, setAll] = useState(false);
+  const rows = useMemo(
+    () => data.drivers.filter((d) => all || d.starts >= data.rate_min_starts).sort((a, b) => sortValue(b, sort) - sortValue(a, sort)),
+    [data, sort, all],
+  );
+  const maxWin = Math.max(...rows.map((d) => pct(d.wins, d.starts)), 1);
+  const dash = (v: number) => v || <span className="hof-faint">·</span>;
+  return (
+    <div className="hof-panel hof-table-panel">
+      <div className="hof-table-scroll">
+        <table className="hof-table">
+          <thead>
+            <tr>
+              {COLS.map(([k, label, title]) => (
+                <th key={label} className={`${k === sort ? "is-sorted" : ""} ${label === "Driver" ? "is-left" : ""}`} title={title}>
+                  {k ? <button type="button" onClick={() => setSort(k)}>{label}{k === sort ? " ↓" : ""}</button> : label}
+                </th>
+              ))}
+              <th className="is-left">Finish by season</th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((d, i) => {
+              const wr = pct(d.wins, d.starts);
+              return (
+                <tr key={d.id} className={d.human ? "is-human" : undefined}>
+                  <td className="hof-muted">{String(i + 1).padStart(2, "0")}</td>
+                  <td className="is-left hof-table-name"><Link to={`/drivers/${d.id}`}>{d.name}</Link>{d.human && <span className="hof-dot" title="Human driver" />}</td>
+                  <td className="hof-muted">{d.seasons}</td>
+                  <td className="hof-muted">{d.starts}</td>
+                  <td className="is-strong">{dash(d.wins)}</td>
+                  <td style={wr ? { background: `rgba(13,132,120,${(0.08 + (0.42 * wr) / maxWin).toFixed(2)})` } : undefined} className={wr ? undefined : "hof-faint"}>{wr.toFixed(1)}</td>
+                  <td>{dash(d.podiums)}</td>
+                  <td>{pct(d.podiums, d.starts).toFixed(0)}</td>
+                  <td>{pct(d.top5, d.starts).toFixed(0)}</td>
+                  <td>{d.avg_finish?.toFixed(2) ?? "–"}</td>
+                  <td>{d.median_finish ?? "–"}</td>
+                  <td>{dash(d.poles)}</td>
+                  <td>{dash(d.fastest_laps)}</td>
+                  <td>{dash(d.dotd)}</td>
+                  <td>{dash(d.dnf)}</td>
+                  <td className="is-strong">{d.points.toLocaleString()}</td>
+                  <td>{(d.points / d.starts).toFixed(1)}</td>
+                  <td className="hof-stars">{d.titles ? "★".repeat(d.titles) : <span className="hof-faint">·</span>}</td>
+                  <td className="is-left"><SeasonRow d={d} seasons={seasonIds} live={data.live_season} /></td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+      <div className="hof-table-foot">
+        <span className="hof-legend">
+          <span><PosCell pos={1} />champion</span><span><PosCell pos={2} />podium</span><span><PosCell pos={5} />4–6</span>
+          <span><PosCell pos={9} />7–10</span><span><PosCell pos={14} />11+</span><span>W% shaded by rate</span>
+        </span>
+        <button type="button" onClick={() => setAll(!all)}>
+          {all ? `${data.rate_min_starts}+ starts only` : `All ${data.drivers.length} drivers →`}
+        </button>
       </div>
     </div>
   );
-};
+}
 
-// ─── Page ─────────────────────────────────────────────────────────────────────
+function Distribution({ drivers }: { drivers: HofDriver[] }) {
+  const share = (d: HofDriver, c: number) => c / Math.max(d.finish_hist.reduce((a, b) => a + b, 0), 1);
+  const mx = Math.max(...drivers.flatMap((d) => d.finish_hist.map((c) => share(d, c))), 0.01);
+  return (
+    <section className="hof-panel hof-pad">
+      <div className="hof-label-row"><span className="hof-label">Where they finish · share of races at each position</span><span className="hof-label">avg</span></div>
+      {drivers.map((d) => (
+        <div key={d.id} className="hof-dist-row">
+          <span className={`hof-rowname ${d.human ? "hof-red" : ""}`}>{short(d)}</span>
+          <span className="hof-dist-cells">
+            {d.finish_hist.map((c, i) => (
+              <span key={i} title={`P${i + 1}: ${c}`} className={d.human ? "is-human" : undefined} style={{ opacity: 0.06 + (0.94 * share(d, c)) / mx }} />
+            ))}
+          </span>
+          <span className="hof-muted">{d.avg_finish?.toFixed(2)}</span>
+        </div>
+      ))}
+      <div className="hof-dist-row hof-dist-axis">
+        <span />
+        <span className="hof-dist-cells">{Array.from({ length: 20 }, (_, i) => <span key={i}>{[1, 5, 10, 15, 20].includes(i + 1) ? i + 1 : ""}</span>)}</span>
+        <span />
+      </div>
+    </section>
+  );
+}
+
+function HeadToHead({ data, byId }: { data: HofStats; byId: Map<number, HofDriver> }) {
+  const ids = data.h2h.drivers.filter((id) => byId.has(id));
+  return (
+    <section className="hof-panel hof-pad">
+      <div className="hof-label">Head to head · % of shared races the row finished ahead</div>
+      <div className="hof-table-scroll">
+        <table className="hof-h2h">
+          <thead>
+            <tr><th />{ids.map((id) => <th key={id}><span>{short(byId.get(id)!)}</span></th>)}</tr>
+          </thead>
+          <tbody>
+            {ids.map((a) => (
+              <tr key={a}>
+                <th className={byId.get(a)!.human ? "hof-red" : undefined}>{short(byId.get(a)!)}</th>
+                {ids.map((b) => {
+                  if (a === b) return <td key={b} className="is-self" />;
+                  const [w, l] = data.h2h.results[`${a}-${b}`] ?? [0, 0];
+                  const p = w + l ? (100 * w) / (w + l) : 50;
+                  const bg = p >= 50 ? `rgba(13,132,120,${(((p - 50) / 50) * 0.85 + 0.05).toFixed(2)})` : `rgba(232,35,44,${(((50 - p) / 50) * 0.85 + 0.05).toFixed(2)})`;
+                  return (
+                    <td key={b} title={`${byId.get(a)!.name} ${w}–${l} ${byId.get(b)!.name}`} style={{ background: bg }} className={Math.abs(p - 50) > 30 ? "is-strong-bg" : undefined}>
+                      {p.toFixed(0)}
+                    </td>
+                  );
+                })}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </section>
+  );
+}
+
+function CircuitWins({ data, drivers }: { data: HofStats; drivers: HofDriver[] }) {
+  return (
+    <section className="hof-panel hof-pad">
+      <div className="hof-label-row">
+        <span className="hof-label">Wins by circuit · gold outline = most wins there</span>
+        <Link to="/tracks" className="hof-link">All circuits →</Link>
+      </div>
+      <div className="hof-table-scroll">
+        <table className="hof-circuits">
+          <thead>
+            <tr><th />{data.tracks.map((t) => <th key={t.id} title={t.name}>{t.code}</th>)}<th className="is-total">All</th></tr>
+          </thead>
+          <tbody>
+            {drivers.map((d) => (
+              <tr key={d.id}>
+                <th className={d.human ? "hof-red" : undefined}>{short(d)}</th>
+                {data.tracks.map((t) => {
+                  const n = t.wins[d.id] ?? 0;
+                  const top = n > 0 && n === Math.max(...Object.values(t.wins));
+                  const a = (0.3 + (0.7 * n) / 4).toFixed(2);
+                  return (
+                    <td key={t.id}>
+                      <span
+                        className={`hof-cw${n ? "" : " is-empty"}${top ? " is-top" : ""}`}
+                        style={n ? { background: d.human ? `rgba(232,35,44,${a})` : `rgba(22,20,15,${a})` } : undefined}
+                      >{n || "·"}</span>
+                    </td>
+                  );
+                })}
+                <td className="is-total">{d.wins}</td>
+              </tr>
+            ))}
+            <tr className="hof-circuits-races">
+              <th>races</th>{data.tracks.map((t) => <td key={t.id}>{t.races}</td>)}<td />
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+  );
+}
+
+function Records({ data }: { data: HofStats }) {
+  return (
+    <div className="hof-panel hof-records">
+      {data.records.map((r) => (
+        <div key={r.label} className="hof-record">
+          <span className="hof-label">{r.label}</span>
+          <span className="hof-record-value">{r.value}</span>
+          <span className="hof-record-who">
+            {r.holders.map((h, i) => (
+              <span key={h.id}>{i > 0 && ", "}<Link to={`/drivers/${h.id}`} className={h.human ? "hof-red" : undefined}>{r.holders.length > 1 ? lastName(h.name) : h.name}</Link></span>
+            ))}
+            {r.detail && <span className="hof-muted"> {r.detail}</span>}
+            {r.next && <span className="hof-muted"> · next {r.next}</span>}
+          </span>
+        </div>
+      ))}
+    </div>
+  );
+}
 
 export function HallOfFamePage() {
-  const [includeAI, setIncludeAI] = useState(true);
-  const { data, isLoading } = useHallOfFame(includeAI);
+  const { data, isLoading } = useHofStats();
 
-  const stats = useMemo(() => {
+  const view = useMemo(() => {
     if (!data) return null;
-    // Handle both new shape {drivers, season_bests} and old flat-array shape
-    const drivers: HallOfFameDriver[] = Array.isArray(data) ? data : (data.drivers ?? []);
-    if (!drivers.length) return null;
-    return {
-      wins:            [...drivers].sort((a, b) => b.total_wins - a.total_wins).slice(0, 3),
-      championships:   [...drivers].sort((a, b) => b.total_championships - a.total_championships).slice(0, 3),
-      podiums:         [...drivers].sort((a, b) => b.total_podiums - a.total_podiums).slice(0, 3),
-      poles:           [...drivers].sort((a, b) => b.total_poles - a.total_poles).slice(0, 3),
-      points:          [...drivers].sort((a, b) => b.total_points - a.total_points).slice(0, 3),
-      fastestLaps:     [...drivers].sort((a, b) => b.total_fastest_laps - a.total_fastest_laps)[0],
-      dotd:            [...drivers].sort((a, b) => b.total_dotd - a.total_dotd)[0],
-      cleanDriver:     [...drivers].sort((a, b) => b.total_clean_driver - a.total_clean_driver)[0],
-      overtakes:       [...drivers].sort((a, b) => b.total_overtakes - a.total_overtakes)[0],
-    };
+    const byId = new Map(data.drivers.map((d) => [d.id, d]));
+    const seasonIds = data.seasons.map((s) => s.season_id);
+    const regulars = data.drivers.filter((d) => d.starts >= data.rate_min_starts);
+    const humans = regulars.filter((d) => d.human);
+    const keyDrivers = data.h2h.drivers.map((id) => byId.get(id)!).filter(Boolean);
+    const distDrivers = [...keyDrivers, ...regulars.filter((d) => !keyDrivers.includes(d)).slice(0, 3)];
+    const circuitDrivers = keyDrivers.filter((d) => d.wins > 0);
+    return { byId, seasonIds, humans, distDrivers, circuitDrivers };
   }, [data]);
 
   return (
     <div className="hof-page">
-
-      {/* Header band */}
-      <div className="hof-header-band">
-        <div className="hof-header-inner">
-          <div>
-            <div className="hof-eyebrow">CGR LEAGUE · ALL-TIME GREATS</div>
-            <h1 className="hof-title">Hall of Fame</h1>
-          </div>
-          <div className="hof-filter-tabs">
-            <button
-              className={`hof-tab${includeAI ? ' hof-tab-active' : ''}`}
-              onClick={() => setIncludeAI(true)}
-            >
-              All Drivers
-            </button>
-            <button
-              className={`hof-tab${!includeAI ? ' hof-tab-active' : ''}`}
-              onClick={() => setIncludeAI(false)}
-            >
-              Humans Only
-            </button>
-          </div>
-        </div>
-      </div>
-
-      <div className="hof-body">
-        {isLoading && <Loader full />}
-
-        {!isLoading && stats && data && (
-          <>
-            {/* Hero: Career Points podium */}
-            <section className="hof-hero-section">
-              <Podium label="CAREER POINTS" drivers={stats.points} metric="total_points" />
-            </section>
-
-            {/* Four leaderboard cards */}
-            <div className="hof-grid hof-grid-4">
-              <LeaderboardCard title="CHAMPIONSHIPS" drivers={stats.championships} metric="total_championships" />
-              <LeaderboardCard title="RACE WINS"     drivers={stats.wins}          metric="total_wins" />
-              <LeaderboardCard title="PODIUMS"       drivers={stats.podiums}        metric="total_podiums" />
-              <LeaderboardCard title="POLE POSITIONS" drivers={stats.poles}         metric="total_poles" />
+      {isLoading && <Loader full />}
+      {data && view && (
+        <>
+          <Hero data={data} />
+          <main className="hof-wrap hof-main">
+            <h2 className="hof-h2">The humans <small>Stat sheets · S{view.seasonIds[0]}→S{view.seasonIds.at(-1)} = championship finish each season</small></h2>
+            <div className="hof-humans">
+              {view.humans.map((d) => <HumanCard key={d.id} d={d} data={data} seasonIds={view.seasonIds} />)}
             </div>
 
-            {/* Single-season records */}
-            <section className="hof-awards-section">
-              <div className="hof-awards-label">SINGLE-SEASON RECORDS</div>
-              <div className="hof-bests-grid">
-                <SeasonBestCard
-                  title="MOST WINS IN A SEASON"
-                  entry={(data as HallOfFameData).season_bests?.most_wins ?? null}
-                  accent="var(--cgr-gold)"
-                />
-                <SeasonBestCard
-                  title="MOST POINTS IN A SEASON"
-                  entry={(data as HallOfFameData).season_bests?.most_points ?? null}
-                  accent="var(--cgr-blue)"
-                />
-                <SeasonBestCard
-                  title="MOST POLES IN A SEASON"
-                  entry={(data as HallOfFameData).season_bests?.most_poles ?? null}
-                  accent="#1f9e74"
-                />
-              </div>
-            </section>
+            <h2 className="hof-h2">All-time table <small>click a column to sort</small></h2>
+            <AllTimeTable data={data} seasonIds={view.seasonIds} />
 
-            {/* Head-to-head matrix (human drivers only) */}
-            <section className="hof-awards-section">
-              <div className="hof-awards-label">HEAD-TO-HEAD · HUMAN DRIVERS</div>
-              <H2HMatrix />
-            </section>
+            <div className="hof-two">
+              <Distribution drivers={view.distDrivers} />
+              <HeadToHead data={data} byId={view.byId} />
+            </div>
+            <CircuitWins data={data} drivers={view.circuitDrivers} />
 
-            {/* Award cards */}
-            <section className="hof-awards-section">
-              <div className="hof-awards-label">CAREER AWARDS</div>
-              <div className="hof-awards-grid">
-                {stats.fastestLaps && (
-                  <AwardCard title="FASTEST LAPS"      value={stats.fastestLaps.total_fastest_laps} driver={stats.fastestLaps} accent="#a23ce8" />
-                )}
-                {stats.dotd && (
-                  <AwardCard title="DRIVER OF THE DAY" value={stats.dotd.total_dotd}               driver={stats.dotd}        accent="var(--cgr-blue)" />
-                )}
-                {stats.cleanDriver && (
-                  <AwardCard title="CLEANEST DRIVER"   value={stats.cleanDriver.total_clean_driver} driver={stats.cleanDriver} accent="#1f9e74" />
-                )}
-                {stats.overtakes && (
-                  <AwardCard title="MOST OVERTAKES"    value={stats.overtakes.total_overtakes}      driver={stats.overtakes}   accent="var(--cgr-gold)" />
-                )}
-              </div>
-            </section>
-          </>
-        )}
-      </div>
+            <h2 className="hof-h2">Records <small>with the next best</small></h2>
+            <Records data={data} />
+
+            <p className="hof-footnote">
+              ¹ Poles tracked from Season {data.pole_first_season ?? "3"}. Rates and records count drivers with {data.rate_min_starts}+ starts.
+              Cleanest driver and most overtakes were only recorded in Season 7, so they are not career records.
+              {data.live_season && ` Season ${data.live_season} is in progress and counts toward no titles.`}
+            </p>
+          </main>
+        </>
+      )}
     </div>
   );
 }
