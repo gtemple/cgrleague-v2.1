@@ -8,9 +8,9 @@ from entries.models import TeamSeason, DriverSeason
 ASSIGNMENTS = {
     1: {  # Season 1
         ("Giordano", "Temple"): "Ferrari",
-        ("Ryan", "Reynolds"): "Mclaren",
+        ("Ryan", "Reynolds"): "McLaren",
         ("Cole", "Reynolds"): "Aston Martin",
-        ("Lando", "Norris"): "Mclaren",
+        ("Lando", "Norris"): "McLaren",
         ("Charles", "Leclerc"): "Ferrari",
         ("Sebastian", "Vettel"): "Aston Martin",
         ("Max", "Verstappen"): "Red Bull",
@@ -33,8 +33,8 @@ ASSIGNMENTS = {
         ("Ryan", "Reynolds"): "Alpha Tauri",     # team_id 7
         ("Cole", "Reynolds"): "Alfa Romeo",      # team_id 8
         ("Kimi", "Räikkönen"): "Alfa Romeo",     # team_id 8
-        ("Daniel", "Ricciardo"): "Mclaren",      # team_id 2
-        ("Lando", "Norris"): "Mclaren",          # team_id 2
+        ("Daniel", "Ricciardo"): "McLaren",      # team_id 2
+        ("Lando", "Norris"): "McLaren",          # team_id 2
         ("Max", "Verstappen"): "Red Bull",       # team_id 4
         ("Sergio", "Perez"): "Red Bull",         # team_id 4
         ("Lewis", "Hamilton"): "Mercedes",       # team_id 5
@@ -52,12 +52,12 @@ ASSIGNMENTS = {
     },
     3: {
     ("Giordano", "Temple"): "Mercedes",       # team_id 5
-    ("Cole", "Reynolds"): "Mclaren",          # 2
+    ("Cole", "Reynolds"): "McLaren",          # 2
     ("Ryan", "Reynolds"): "Red Bull",         # 4
     ("Pierre", "Gasly"): "Alpha Tauri",       # 7
     ("Yuki", "Tsunoda"): "Alpha Tauri",       # 7
     ("Antonio", "Giovinazzi"): "Alfa Romeo",  # 8
-    ("Lando", "Norris"): "Mclaren",           # 2
+    ("Lando", "Norris"): "McLaren",           # 2
     ("Max", "Verstappen"): "Red Bull",        # 4
     ("Lewis", "Hamilton"): "Red Bull",        # 4
     ("Mick", "Schumacher"): "Haas",           # 6
@@ -73,14 +73,14 @@ ASSIGNMENTS = {
     ("Kimi", "Räikkönen"): "Alfa Romeo",      # 8
   },
     4: {
-      ("Giordano", "Temple"): "Mclaren",        # 2
+      ("Giordano", "Temple"): "McLaren",        # 2
       ("Ryan", "Reynolds"): "Ferrari",          # 1
       ("Cole", "Reynolds"): "Ferrari",          # 1
       ("Pierre", "Gasly"): "Alpha Tauri",       # 7
       ("Yuki", "Tsunoda"): "Alpha Tauri",       # 7
       ("Antonio", "Giovinazzi"): "Alfa Romeo",  # 8
       ("Kimi", "Räikkönen"): "Alfa Romeo",      # 8
-      ("Lando", "Norris"): "Mclaren",           # 2
+      ("Lando", "Norris"): "McLaren",           # 2
       ("Max", "Verstappen"): "Red Bull",        # 4
       ("Sergio", "Perez"): "Red Bull",          # 4
       ("Lewis", "Hamilton"): "Red Bull",        # 4
@@ -97,14 +97,14 @@ ASSIGNMENTS = {
   5: {
         ("Giordano", "Temple"): "Alfa Romeo",     # 8
       ("Cole", "Reynolds"): "Alpha Tauri",      # 7
-      ("Ryan", "Reynolds"): "Mclaren",          # 2
+      ("Ryan", "Reynolds"): "McLaren",          # 2
       ("Lewis", "Hamilton"): "Mercedes",        # 5
       ("George", "Russell"): "Mercedes",         # 5
       ("Max", "Verstappen"): "Red Bull",        # 4
       ("Sergio", "Perez"): "Red Bull",          # 4
       ("Carlos", "Sainz"): "Ferrari",           # 1
       ("Charles", "Leclerc"): "Ferrari",        # 1
-      ("Lando", "Norris"): "Mclaren",           # 2
+      ("Lando", "Norris"): "McLaren",           # 2
       ("Esteban", "Ocon"): "Alpine",            # 10
       ("Fernando", "Alonso"): "Alpine",         # 10
       ("Yuki", "Tsunoda"): "Alpha Tauri",       # 7
@@ -123,8 +123,8 @@ ASSIGNMENTS = {
       ("Sergio", "Perez"): "Red Bull",          # 4
       ("Carlos", "Sainz"): "Ferrari",           # 1
       ("Charles", "Leclerc"): "Ferrari",        # 1
-      ("Lando", "Norris"): "Mclaren",           # 2
-      ("Daniel", "Ricciardo"): "Mclaren",       # 2
+      ("Lando", "Norris"): "McLaren",           # 2
+      ("Daniel", "Ricciardo"): "McLaren",       # 2
       ("Fernando", "Alonso"): "Alpine",         # 10
       ("Pierre", "Gasly"): "Alpha Tauri",       # 7
       ("Yuki", "Tsunoda"): "Alpha Tauri",       # 7

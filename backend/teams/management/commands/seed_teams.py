@@ -13,7 +13,7 @@ from teams.models import Team
 
 DATA = [
     {"team_name": "Ferrari",       "country": "Italy",          "founded": 1929, "team_img": "ferrari"},
-    {"team_name": "Mclaren",       "country": "United Kingdom", "founded": 1963, "team_img": "mclaren"},
+    {"team_name": "McLaren",       "country": "United Kingdom", "founded": 1963, "team_img": "mclaren"},
     {"team_name": "Aston Martin",  "country": "United Kingdom", "founded": 2021, "team_img": "aston-martin"},
     {"team_name": "Red Bull",      "country": "Austria",        "founded": 2005, "team_img": "red-bull"},
     {"team_name": "Mercedes",      "country": "Germany",        "founded": 2010, "team_img": "mercedes"},

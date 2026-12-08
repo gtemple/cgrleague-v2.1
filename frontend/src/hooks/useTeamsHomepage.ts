@@ -8,33 +8,63 @@ export interface TeamLite {
   color: string;
 }
 
-export interface CurrentSeasonTeam extends TeamLite {
+export interface TeamSeatDriver {
+  id: number;
+  name: string;
+  first_name: string;
+  last_name: string;
+  human: boolean;
   points: number;
+}
+
+export interface TeamsSeason {
+  season_id: number;
+  live: boolean;
+  champion: TeamLite;
+  points: number;
+  margin: number;
+  runner_up: TeamLite | null;
   wins: number;
-  champ_pos: number;
+}
+
+export interface CurrentTeam extends TeamLite {
+  position: number;
+  points: number;
+  gap: number;
+  wins: number;
+  podiums: number;
+  drivers: TeamSeatDriver[];
+}
+
+export interface TeamTotals extends TeamLite {
+  seasons: number;
+  races: number;
+  titles: number;
+  wins: number;
+  podiums: number;
+  poles: number;
+  points: number;
+  human_wins: number;
+  drivers: number;
+  season_positions: Record<string, number>;
+  seats: Record<string, TeamSeatDriver[]>;
 }
 
 export interface TeamRecord {
+  label: string;
+  value: string;
   team: TeamLite;
-  value: number;
-}
-
-export interface AllTeamEntry extends TeamLite {
-  career_points: number;
-  career_wins: number;
-  career_seasons: number;
+  detail: string;
+  next: string;
 }
 
 export interface TeamsHomepageData {
-  latest_season_id: number | null;
-  current_season: CurrentSeasonTeam[];
-  records: {
-    points: TeamRecord | null;
-    wins: TeamRecord | null;
-    podiums: TeamRecord | null;
-    poles: TeamRecord | null;
-  };
-  all_teams: AllTeamEntry[];
+  live_season: number | null;
+  live_races: { played: number; total: number } | null;
+  seasons: TeamsSeason[];
+  current: CurrentTeam[];
+  teams: TeamTotals[];
+  records: TeamRecord[];
 }
 
 export function useTeamsHomepage() {

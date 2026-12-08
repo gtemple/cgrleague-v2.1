@@ -7,6 +7,7 @@ const KNOWN_CODES: Record<string, string> = {
   "haas": "HAS",
   "alpha tauri": "VCA",
   "visa cash app racing bulls formula one team": "VCA",
+  "vca rb": "VCA",
   "alfa romeo": "ALF",
   "williams": "WIL",
   "alpine": "ALP",

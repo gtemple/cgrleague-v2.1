@@ -55,6 +55,9 @@ def key_track_stats(track_id, include_sprints: bool):
 def key_track_bio(track_id):
     return f"track:{track_id}:bio"
 
+def key_teams_homepage():
+    return "teams:homepage"
+
 def key_team_detail(team_id):
     return f"team:{team_id}:detail"
 
@@ -133,6 +136,7 @@ def invalidate_for_result(instance):
         key_track_stats(track_id, False),
         key_track_stats(track_id, True),
         key_team_detail(team_id),
+        key_teams_homepage(),
         # all HOF variants
         key_hof(False, True),
         key_hof(True, True),

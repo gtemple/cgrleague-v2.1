@@ -14,7 +14,9 @@ from entries.models import TeamSeason, DriverSeason
 from results.models import RaceResult
 from seasons.models import Season
 from results.api.views.utils import points_case, fl_bonus_case, serialize_driver
-from results.cache import CACHE_TTL, key_team_detail
+from results.cache import CACHE_TTL, key_team_detail, key_teams_homepage
+from results.models import Race
+from results.scoring import points_for_result
 
 
 def _serialize_team_lite(team, ts=None):
@@ -209,127 +211,148 @@ class TeamDetailView(APIView):
 class TeamsHomepageView(APIView):
     """
     GET /api/teams/homepage/
-    Returns everything needed for the teams index page:
-      - current_season: constructor standings for the latest season
-      - records: all-time team records (points, wins, podiums, poles)
-      - all_teams: every team with career totals for the grid
+    Everything the teams index needs, computed in one pass over all results:
+      - seasons: constructors champion per season (the live season counts as no title)
+      - current: the latest season's constructors standings with drivers
+      - teams: all-time totals, constructors finish per season and the seats each season
+      - records: team records with the next best
     """
     permission_classes = [AllowAny]
 
     def get(self, request, *args, **kwargs):
-        latest_season = Season.objects.order_by("-id").first()
-        latest_season_id = latest_season.id if latest_season else None
+        data = cache.get(key_teams_homepage())
+        if data is None:
+            data = build_teams_homepage()
+            cache.set(key_teams_homepage(), data, timeout=CACHE_TTL)
+        return Response(data)
 
-        # ── Current season constructor standings ──────────────────────────
-        current_season_teams = []
-        if latest_season:
-            team_seasons = (
-                TeamSeason.objects
-                .filter(season=latest_season)
-                .select_related("team")
-            )
-            # Aggregate points per TeamSeason
-            ts_points = {}
-            for ts in team_seasons:
-                rr = RaceResult.objects.filter(driver_season__team_season=ts)
-                agg = rr.aggregate(
-                    base=Coalesce(Sum(points_case(prefix="")), 0),
-                    fl=Coalesce(Sum(fl_bonus_case(prefix="")), 0),
-                    wins=Count(Case(When(finish_position=1, then=1), output_field=IntegerField())),
-                )
-                ts_points[ts.id] = {
-                    "ts": ts,
-                    "points": int(agg["base"]) + int(agg["fl"]),
-                    "wins": int(agg["wins"]),
-                }
 
-            # Rank by points desc
-            ranked = sorted(ts_points.values(), key=lambda x: (-x["points"], -x["wins"]))
-            for pos, row in enumerate(ranked, 1):
-                ts = row["ts"]
-                current_season_teams.append({
-                    **_serialize_team_lite(ts.team, ts),
-                    "points": row["points"],
-                    "wins": row["wins"],
-                    "champ_pos": pos,
-                })
-
-        # ── All-time records (per team across all seasons) ────────────────
-        # Aggregate across all RaceResults grouped by team
-        all_career = list(
-            RaceResult.objects
-            .values("driver_season__team_season__team_id")
-            .annotate(base=Coalesce(Sum(points_case(prefix="")), 0))
-            .annotate(fl=Coalesce(Sum(fl_bonus_case(prefix="")), 0))
-            .annotate(wins=Count(Case(When(finish_position=1, then=1), output_field=IntegerField())))
-            .annotate(podiums=Count(Case(
-                When(finish_position__lte=3, finish_position__isnull=False, then=1),
-                output_field=IntegerField(),
-            )))
-            .annotate(poles=Count(Case(When(pole_position=True, then=1), output_field=IntegerField())))
+def build_teams_homepage():
+    rows = list(
+        RaceResult.objects.select_related(
+            "race", "driver_season__driver", "driver_season__team_season__team"
         )
-        team_map = {t.id: t for t in Team.objects.all()}
+    )
+    played = {r.race_id for r in rows}
+    latest = max((r.race.season_id for r in rows), default=None)
+    live = latest if latest and Race.objects.filter(season_id=latest).exclude(id__in=played).exists() else None
+    total_races = Race.objects.filter(season_id=live).count() if live else 0
 
-        # Build career dict keyed by team_id
-        career_by_team = {}
-        for row in all_career:
-            tid = row["driver_season__team_season__team_id"]
-            if tid not in team_map:
-                continue
-            total_pts = int(row["base"]) + int(row["fl"])
-            career_by_team[tid] = {
-                "team": team_map[tid],
-                "total_points": total_pts,
-                "wins": int(row["wins"]),
-                "podiums": int(row["podiums"]),
-                "poles": int(row["poles"]),
-            }
+    teams, latest_ts = {}, {}
+    ts_stats = defaultdict(lambda: {"points": 0, "wins": 0, "podiums": 0, "poles": 0, "races": set(), "human_wins": 0, "drivers": {}})
+    for r in rows:
+        ts = r.driver_season.team_season
+        tid, s = ts.team_id, r.race.season_id
+        teams[tid] = ts.team
+        if s >= latest_ts.get(tid, (0, None))[0]:
+            latest_ts[tid] = (s, ts)
+        st = ts_stats[(tid, s)]
+        pts = points_for_result(r)
+        st["points"] += pts
+        st["races"].add(r.race_id)
+        d = r.driver_season.driver
+        seat = st["drivers"].setdefault(d.id, {"id": d.id, "name": f"{d.first_name} {d.last_name}".strip(),
+                                                "first_name": d.first_name, "last_name": d.last_name, "human": d.human, "points": 0})
+        seat["points"] += pts
+        if r.finish_position == 1:
+            st["wins"] += 1
+            st["human_wins"] += int(d.human)
+        if r.finish_position is not None and r.finish_position <= 3:
+            st["podiums"] += 1
+        st["poles"] += int(r.pole_position)
 
-        def record_for(field):
-            if not career_by_team:
-                return None
-            best = max(career_by_team.values(), key=lambda r: r[field] or 0)
-            if not best[field]:
-                return None
-            t = best["team"]
-            # Use most recent TeamSeason for display_name/color
-            latest_ts = TeamSeason.objects.filter(team=t).order_by("-season_id").first()
-            return {
-                "team": _serialize_team_lite(t, latest_ts),
-                "value": best[field],
-            }
+    seasons_list = sorted({s for _, s in ts_stats})
+    positions, seasons = defaultdict(dict), []
+    for s in seasons_list:
+        order = sorted((tid for tid, s2 in ts_stats if s2 == s),
+                       key=lambda tid: (-ts_stats[(tid, s)]["points"], -ts_stats[(tid, s)]["wins"]))
+        for i, tid in enumerate(order):
+            positions[tid][s] = i + 1
+        champ, runner = order[0], order[1] if len(order) > 1 else None
+        seasons.append({
+            "season_id": s,
+            "live": s == live,
+            "champion": _serialize_team_lite(teams[champ], latest_ts[champ][1]),
+            "points": ts_stats[(champ, s)]["points"],
+            "margin": ts_stats[(champ, s)]["points"] - (ts_stats[(runner, s)]["points"] if runner else 0),
+            "runner_up": _serialize_team_lite(teams[runner], latest_ts[runner][1]) if runner else None,
+            "wins": ts_stats[(champ, s)]["wins"],
+        })
 
-        records = {
-            "points": record_for("total_points"),
-            "wins":   record_for("wins"),
-            "podiums": record_for("podiums"),
-            "poles":  record_for("poles"),
-        }
+    def seats(tid, s):
+        return sorted(ts_stats[(tid, s)]["drivers"].values(), key=lambda d: -d["points"]) if (tid, s) in ts_stats else []
 
-        # ── All teams grid ────────────────────────────────────────────────
-        seasons_per_team = dict(
-            TeamSeason.objects
-            .values("team_id")
-            .annotate(n=Count("id"))
-            .values_list("team_id", "n")
-        )
-
-        all_teams = []
-        for tid, row in career_by_team.items():
-            t = row["team"]
-            latest_ts = TeamSeason.objects.filter(team=t).order_by("-season_id").first()
-            all_teams.append({
-                **_serialize_team_lite(t, latest_ts),
-                "career_points": row["total_points"],
-                "career_wins": row["wins"],
-                "career_seasons": seasons_per_team.get(tid, 0),
+    current = []
+    if latest:
+        order = sorted((tid for tid, s in ts_stats if s == latest), key=lambda tid: positions[tid][latest])
+        lead = ts_stats[(order[0], latest)]["points"] if order else 0
+        for tid in order:
+            st = ts_stats[(tid, latest)]
+            current.append({
+                **_serialize_team_lite(teams[tid], latest_ts[tid][1]),
+                "position": positions[tid][latest],
+                "points": st["points"],
+                "gap": lead - st["points"],
+                "wins": st["wins"],
+                "podiums": st["podiums"],
+                "drivers": seats(tid, latest),
             })
 
-        all_teams.sort(key=lambda x: -x["career_points"])
-
-        return Response({
-            "latest_season_id": latest_season_id,
-            "current_season": current_season_teams,
-            "records": records,
-            "all_teams": all_teams,
+    out_teams = []
+    for tid, team in teams.items():
+        mine = [ts_stats[(tid, s)] for s in seasons_list if (tid, s) in ts_stats]
+        out_teams.append({
+            **_serialize_team_lite(team, latest_ts[tid][1]),
+            "seasons": len(mine),
+            "races": len(set().union(*(m["races"] for m in mine))),
+            "titles": sum(1 for x in seasons if not x["live"] and x["champion"]["id"] == tid),
+            "wins": sum(m["wins"] for m in mine),
+            "podiums": sum(m["podiums"] for m in mine),
+            "poles": sum(m["poles"] for m in mine),
+            "points": sum(m["points"] for m in mine),
+            "human_wins": sum(m["human_wins"] for m in mine),
+            "drivers": len(set().union(*(m["drivers"].keys() for m in mine))),
+            "season_positions": positions[tid],
+            "seats": {s: seats(tid, s) for s in seasons_list if (tid, s) in ts_stats},
         })
+    out_teams.sort(key=lambda t: (-t["titles"], -t["points"]))
+
+    return {
+        "live_season": live,
+        "live_races": {"played": len({r.race_id for r in rows if r.race.season_id == live}), "total": total_races} if live else None,
+        "seasons": seasons,
+        "current": current,
+        "teams": out_teams,
+        "records": _team_records(out_teams, ts_stats, teams, latest_ts),
+    }
+
+
+def _team_records(out_teams, ts_stats, teams, latest_ts):
+    lite = lambda tid: _serialize_team_lite(teams[tid], latest_ts[tid][1])
+    short = lambda tid: lite(tid)["display_name"]
+    recs = []
+
+    def career(label, field):
+        ranked = sorted(out_teams, key=lambda t: -t[field])
+        if not ranked or not ranked[0][field]:
+            return
+        nxt = ranked[1] if len(ranked) > 1 and ranked[1][field] else None
+        recs.append({"label": label, "value": str(ranked[0][field]), "team": lite(ranked[0]["id"]), "detail": "",
+                     "next": f"{nxt['display_name']} · {nxt[field]}" if nxt else ""})
+
+    def season_best(label, field):
+        ranked = sorted(((st[field], s, tid) for (tid, s), st in ts_stats.items()), reverse=True)
+        if not ranked or not ranked[0][0]:
+            return
+        v, s, tid = ranked[0]
+        ties = [f"S{s2}" for v2, s2, t2 in ranked if v2 == v and t2 == tid]
+        other = next(((v2, s2, t2) for v2, s2, t2 in ranked if t2 != tid), None)
+        recs.append({"label": label, "value": str(v), "team": lite(tid), "detail": " and ".join(sorted(ties)),
+                     "next": f"{short(other[2])} S{other[1]} · {other[0]}" if other else ""})
+
+    career("Constructors titles", "titles")
+    season_best("Wins in a season", "wins")
+    season_best("Points in a season", "points")
+    career("Human wins in one car", "human_wins")
+    season_best("Podiums in a season", "podiums")
+    return recs

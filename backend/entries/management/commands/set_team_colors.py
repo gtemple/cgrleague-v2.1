@@ -5,7 +5,7 @@ from entries.models import TeamSeason
 # (colors are per-season on the model, but a team's brand color is stable).
 TEAM_COLORS = {
     "Ferrari": "#E8002D",
-    "Mclaren": "#FF8000",
+    "McLaren": "#FF8000",
     "Mercedes": "#00D2BE",
     "Red Bull": "#3671C6",
     "Aston Martin": "#229971",
@@ -14,7 +14,7 @@ TEAM_COLORS = {
     "Haas": "#B6BABD",
     "Sauber Kick": "#00E701",
     "Alfa Romeo": "#B12039",
-    "Visa Cash App Racing Bulls Formula One Team": "#6692FF",
+    "VCA RB": "#6692FF",
     "Alpha Tauri": "#6692FF",
     "Cadillac": "#A9431E",
 }
