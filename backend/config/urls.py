@@ -14,6 +14,7 @@ from api.admin_views import (
 
 urlpatterns = [
     path("admin/", admin.site.urls),
+    path("api/ping/", ping, name="ping"),
     # Auth
     path("api/auth/login/", login_view, name="auth-login"),
     path("api/auth/logout/", logout_view, name="auth-logout"),
