@@ -35,3 +35,8 @@ class DriverSeason(models.Model):
 
     def __str__(self):
         return f"{self.driver} — {self.team_season}"
+
+    def save(self, *args, **kwargs):
+        if self.team_season.season_id != self.season_id:
+            raise ValueError(f"Seat for season {self.season_id} points at a season {self.team_season.season_id} team entry")
+        super().save(*args, **kwargs)
